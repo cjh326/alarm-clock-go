@@ -41,8 +41,6 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	// 无边框窗口下 WindowStartState: Maximised 在 Windows 上不生效，主动最大化兜底
-	runtime.WindowMaximise(ctx)
 	store, err := NewStore()
 	if err != nil {
 		runtime.LogErrorf(ctx, "初始化存储失败: %v", err)
@@ -51,6 +49,17 @@ func (a *App) startup(ctx context.Context) {
 	a.scheduler = NewScheduler(a.store, a)
 	go a.scheduler.Run()
 	go a.initTray()
+}
+
+// domReady 页面加载完毕、窗口已实际显示——此时最大化才真正生效
+// （无边框窗口下 WindowStartState 和 OnStartup 时机调最大化在 Windows 上都会被吞掉）
+func (a *App) domReady(ctx context.Context) {
+	runtime.WindowMaximise(ctx)
+	// 兜底：个别机器上 DOM 就绪瞬间窗口尺寸还没定，延迟再补一次
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		runtime.WindowMaximise(ctx)
+	}()
 }
 
 // beforeClose 拦截窗口关闭 → 隐藏到托盘

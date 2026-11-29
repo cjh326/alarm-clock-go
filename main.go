@@ -48,8 +48,9 @@ func main() {
 		WindowStartState: options.Maximised,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 247, G: 244, B: 237, A: 255},
-		OnStartup:        app.startup,
-		OnBeforeClose:    app.beforeClose,
+		OnStartup:     app.startup,
+		OnDomReady:    app.domReady,
+		OnBeforeClose: app.beforeClose,
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
