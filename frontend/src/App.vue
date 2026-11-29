@@ -3,7 +3,14 @@
     <!-- 顶部：iOS 毛玻璃导航栏 -->
     <header class="header">
       <div class="brand">
-        <div class="brand-icon">⏰</div>
+        <div class="brand-icon">
+          <!-- 白色时钟 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <circle cx="12" cy="12" r="9"/>
+            <polyline points="12 7 12 12 15.5 14"/>
+          </svg>
+        </div>
         <div>
           <h1 class="brand-title">定时闹钟</h1>
           <div class="brand-sub">{{ enabledCount }} 个提醒进行中</div>
@@ -11,14 +18,31 @@
       </div>
       <div class="header-actions">
         <button class="icon-btn" title="设置" @click="openSettings">
-          <span>⚙</span>
+          <!-- 齿轮 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
         </button>
         <button class="icon-btn" title="批量生成" @click="openBatchGen">
-          <span>⊞</span>
+          <!-- 四宫格 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          </svg>
         </button>
         <button class="primary-btn" @click="openEditor()">＋ 新建</button>
         <button class="icon-btn danger" title="退出程序" @click="confirmQuit">
-          <span>⏻</span>
+          <!-- 电源 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+            <line x1="12" y1="2" x2="12" y2="11"/>
+          </svg>
         </button>
       </div>
     </header>
@@ -553,9 +577,11 @@ async function confirmQuit() {
   display: flex; align-items: center; justify-content: center;
   background: var(--accent);
   border-radius: var(--r-md);
-  font-size: 22px;
+  color: #fff;
   box-shadow: var(--shadow);
 }
+.svg-ic { width: 20px; height: 20px; display: block; }
+.icon-btn .svg-ic { width: 18px; height: 18px; }
 .brand-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: var(--ink); }
 .brand-sub { font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
 

@@ -31,9 +31,9 @@ func main() {
 		return
 	}
 
-	// 单实例保护
+	// 单实例保护：已在运行则唤起已有窗口到前台
 	if !acquireSingleInstance() {
-		log.Println("已有定时闹钟实例在运行，退出。")
+		activateExisting()
 		return
 	}
 

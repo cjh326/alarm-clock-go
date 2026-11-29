@@ -167,10 +167,44 @@ write_png(os.path.join(ROOT, 'build', 'appicon.png'), 512, 512, icon512_raw)
 tray_raw = render_icon(64, ss=3)
 write_png(os.path.join(ROOT, 'assets', 'tray.png'), 64, 64, tray_raw)
 
-# ICO：PNG-in-ICO
-ico = struct.pack('<HHH', 0, 1, 1)
-ico += struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(icon512_raw), 22)
-ico += icon512_raw
+# ---------------- 3. 多尺寸 ICO（16/24/32/48/64/128/256 各自清晰） ----------------
+def downsample2x(raw, w):
+    """2x2 盒式降采样，raw 为 RGBA 字节流"""
+    h = w // 2
+    out_w = w // 2
+    rows = []
+    for y in range(h):
+        row = b'\x00'
+        y0, y1 = (y*2)*w*4, (y*2+1)*w*4
+        for x in range(out_w):
+            x0 = x*2*4
+            x1 = x0 + 4
+            for k in range(4):
+                a = raw[y0+x0+k] + raw[y0+x1+k] + raw[y1+x0+k] + raw[y1+x1+k]
+                row += bytes((a // 4,))
+        rows.append(row)
+    return b''.join(rows)
+
+# 大尺寸用降采样链，小尺寸直接渲染保证清晰
+chain = [(512, icon512_raw)]
+cur = 512
+for target in (256, 128, 64, 32, 16):
+    chain.append((target, downsample2x(chain[-1][1], cur)))
+    cur = target
+images = dict(chain)
+for size in (24, 48):
+    images[size] = render_icon(size, ss=6)
+
+order = [16, 24, 32, 48, 64, 128, 256]
+ico = struct.pack('<HHH', 0, 1, len(order))
+offset = 6 + 16 * len(order)
+for size in order:
+    raw = images[size]
+    wbyte = 0 if size >= 256 else size
+    ico += struct.pack('<BBBBHHII', wbyte, wbyte, 0, 0, 1, 32, len(raw), offset)
+    offset += len(raw)
+for size in order:
+    ico += images[size]
 with open(os.path.join(ROOT, 'build', 'windows', 'icon.ico'), 'wb') as f:
     f.write(ico)
-print('icon.ico OK')
+print('icon.ico OK (multi-size: %s)' % ', '.join(str(s) for s in order))
