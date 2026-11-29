@@ -20,6 +20,7 @@ type Alarm struct {
 	Time      string `json:"time"`
 	Weekdays  []int  `json:"weekdays,omitempty"`
 	LastFired string `json:"lastFired,omitempty"`
+	MusicPath string `json:"musicPath,omitempty"` // 独立铃声；空=跟随全局设置
 }
 
 // Settings 应用设置

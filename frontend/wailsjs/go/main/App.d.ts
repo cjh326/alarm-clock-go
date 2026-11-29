@@ -14,6 +14,8 @@ export function GetAutoStart():Promise<boolean>;
 
 export function GetSettings():Promise<main.Settings>;
 
+export function PreviewMusic(arg1:string):Promise<void>;
+
 export function QuitApp():Promise<void>;
 
 export function SaveAlarm(arg1:main.Alarm):Promise<main.Alarm>;
@@ -25,5 +27,7 @@ export function SetAlarmsEnabled(arg1:Array<string>,arg2:boolean):Promise<void>;
 export function SetAutoStart(arg1:boolean):Promise<void>;
 
 export function SpawnAlert(arg1:main.Alarm):Promise<void>;
+
+export function StopPreview():Promise<void>;
 
 export function TestAlert():Promise<void>;

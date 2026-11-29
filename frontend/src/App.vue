@@ -67,10 +67,17 @@
 
     <!-- 列表：iOS 卡片式 -->
     <main class="list-wrap">
+      <div class="list-toolbar">
+        <input v-model="searchText" class="search-input" type="text" placeholder="搜索标题 / 备注 / 时间，如 08:00" />
+        <div class="seg">
+          <button v-for="f in filterOptions" :key="f.key" class="seg-item" :class="{ active: filterMode === f.key }" @click="filterMode = f.key">{{ f.label }}</button>
+        </div>
+        <span class="count-hint">{{ filteredAlarms.length }} / {{ alarms.length }} 条</span>
+      </div>
       <div class="table-card">
         <el-table
           ref="tableRef"
-          :data="alarms"
+          :data="filteredAlarms"
           height="100%"
           @selection-change="onSelectionChange"
           empty-text="还没有闹钟，点右上角「＋ 新建」或「批量生成」"
@@ -129,6 +136,16 @@
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.note" type="textarea" :rows="2" placeholder="全屏弹框会显示这段话" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="铃声">
+          <div class="music-row">
+            <span class="music-path">{{ form.musicPath || '跟随全局设置' }}</span>
+            <button class="pill-btn ghost" @click="pickAlarmMusic">选择</button>
+            <button class="pill-btn ghost" v-if="form.musicPath" @click="form.musicPath = ''">跟随全局</button>
+            <button class="pill-btn ghost" :class="{ 'pill-playing': previewing }" @click="togglePreview(form.musicPath || '')">
+              {{ previewing ? '停止' : '试听' }}
+            </button>
+          </div>
         </el-form-item>
         <el-form-item label="重复">
           <el-radio-group v-model="form.repeat">
@@ -254,6 +271,9 @@
             <span class="music-path">{{ settings.musicPath || '内置默认提示音' }}</span>
             <button class="pill-btn ghost" @click="pickMusic">选择</button>
             <button class="pill-btn ghost" v-if="settings.musicPath" @click="settings.musicPath = ''">默认</button>
+            <button class="pill-btn ghost" :class="{ 'pill-playing': previewing }" @click="togglePreview(settings.musicPath || '')">
+              {{ previewing ? '停止' : '试听' }}
+            </button>
           </div>
         </div>
         <div class="row-card">
@@ -273,7 +293,7 @@
         <div class="group-title">关于</div>
         <div class="row-card">
           <span class="row-label">定时闹钟 GO</span>
-          <span class="row-note">v1.1 · Wails + Vue</span>
+          <span class="row-note">v1.6 · Wails + Vue</span>
         </div>
       </div>
 
@@ -286,12 +306,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   GetAlarms, SaveAlarm, SetAlarmsEnabled, DeleteAlarms,
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, TestAlert,
-  GetAutoStart, SetAutoStart, QuitApp,
+  GetAutoStart, SetAutoStart, QuitApp, PreviewMusic, StopPreview,
 } from '../wailsjs/go/main/App'
 import { EventsOn, WindowMinimise } from '../wailsjs/runtime/runtime'
 
@@ -320,10 +340,52 @@ const autoStart = ref(false)
 const volumePct = ref(80)
 const enabledCount = computed(() => alarms.value.filter(a => a.enabled).length)
 
+// 搜索/筛选
+const searchText = ref('')
+const filterMode = ref('all')
+const filterOptions = [
+  { key: 'all', label: '全部' },
+  { key: 'on', label: '启用中' },
+  { key: 'off', label: '已停用' },
+]
+const filteredAlarms = computed(() => {
+  let arr = alarms.value
+  if (filterMode.value === 'on') arr = arr.filter(a => a.enabled)
+  else if (filterMode.value === 'off') arr = arr.filter(a => !a.enabled)
+  const q = searchText.value.trim().toLowerCase()
+  if (q) {
+    arr = arr.filter(a =>
+      (a.title || '').toLowerCase().includes(q) ||
+      (a.note || '').toLowerCase().includes(q) ||
+      (a.time || '').includes(q) ||
+      (a.date || '').includes(q))
+  }
+  return arr
+})
+
+// 铃声试听（设置与编辑弹窗共用一个播放状态）
+const previewing = ref(false)
+async function togglePreview(path) {
+  if (previewing.value) {
+    await StopPreview()
+    previewing.value = false
+    return
+  }
+  await PreviewMusic(path || '')
+  previewing.value = true
+}
+async function stopPreviewIfPlaying() {
+  if (previewing.value) {
+    await StopPreview()
+    previewing.value = false
+  }
+}
+
 const form = reactive({
   id: '', title: '', note: '', repeat: 'once', enabled: true,
   timeDate: new Date(2020, 0, 1, 8, 0), dateDate: '', weekdays: [1, 2, 3, 4, 5],
   timeList: [],  // 新建时可攒多个时间点，保存时批量创建
+  musicPath: '', // 独立铃声；空=跟随全局设置
 })
 
 const gen = reactive({
@@ -423,6 +485,7 @@ function openEditor(row) {
     form.enabled = row.enabled
     form.dateDate = row.date || ''
     form.weekdays = [...(row.weekdays || [1, 2, 3, 4, 5])]
+    form.musicPath = row.musicPath || ''
     const [h, m] = (row.time || '08:00').split(':').map(Number)
     form.timeDate = new Date(2020, 0, 1, h, m)
   } else {
@@ -434,6 +497,7 @@ function openEditor(row) {
     form.dateDate = new Date().toISOString().slice(0, 10)
     form.weekdays = [1, 2, 3, 4, 5]
     form.timeDate = new Date(2020, 0, 1, 8, 0)
+    form.musicPath = ''
   }
   editorVisible.value = true
 }
@@ -463,12 +527,18 @@ async function saveEditor() {
       date: form.repeat === 'once' ? form.dateDate : '',
       time: t,
       weekdays: form.repeat === 'weekly' ? [...form.weekdays] : [],
+      musicPath: form.musicPath || '',
     })
     n++
   }
   editorVisible.value = false
   ElMessage.success(n > 1 ? `已创建 ${n} 个闹钟` : '已保存')
   refresh()
+}
+
+async function pickAlarmMusic() {
+  const p = await ChooseMusic()
+  if (p) form.musicPath = p
 }
 
 async function toggleOne(row, v) {
@@ -569,7 +639,13 @@ async function saveSettings() {
   ElMessage.success('已保存')
 }
 
+// 关闭任一弹窗时停掉试听，避免音乐在后台一直响
+watch([editorVisible, settingsVisible], ([a, b]) => {
+  if (!a && !b) stopPreviewIfPlaying()
+})
+
 function testAlert() {
+  stopPreviewIfPlaying() // 先停试听，避免两个声音同时响
   TestAlert()
   settingsVisible.value = false
   ElMessage.info('已弹出测试提醒')
@@ -666,9 +742,42 @@ async function confirmQuit() {
 .pill-btn.ghost { background: var(--accent-soft); color: var(--accent); }
 
 /* ---- 列表 ---- */
-.list-wrap { flex: 1; padding: 16px 24px 20px; min-height: 0; }
+.list-wrap { flex: 1; padding: 16px 24px 20px; min-height: 0; display: flex; flex-direction: column; }
+
+/* 搜索/筛选工具条 */
+.list-toolbar {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 12px; flex: none;
+}
+.search-input {
+  flex: 1; max-width: 320px; height: 34px;
+  padding: 0 14px;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft, rgba(192, 82, 74, 0.15)); }
+.seg {
+  display: flex; background: var(--panel-solid);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px;
+}
+.seg-item {
+  padding: 5px 14px; font-size: var(--fs-xs);
+  color: var(--ink-2); background: transparent;
+  border: none; border-radius: 999px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.seg-item.active { background: var(--accent); color: #fff; }
+.count-hint { margin-left: auto; font-size: var(--fs-xs); color: var(--ink-2); }
+.pill-playing { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+
 .table-card {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   background: var(--panel-solid);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);

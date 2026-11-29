@@ -32,20 +32,29 @@ func decodeAudio(p *alertParams) (beep.StreamSeekCloser, beep.Format, error) {
 
 // initAlertAudio 启动循环播放提醒音乐
 func initAlertAudio(p *alertParams) {
+	startPreviewMusic(p.MusicPath, p.Volume)
+}
+
+// startPreviewMusic 循环播放指定音频（path 为空或文件缺失时回退内置默认音）；
+// 主进程试听与弹框进程播放共用此实现。重复调用会先停掉上一次播放。
+func startPreviewMusic(path string, volume float64) error {
+	stopAlertMusic() // speaker.Close()，清掉旧的播放器
+	p := &alertParams{MusicPath: path, Volume: volume}
 	streamer, format, err := decodeAudio(p)
 	if err != nil || streamer == nil {
-		return
+		return err
 	}
 	sr := format.SampleRate
 	if err := speaker.Init(sr, sr.N(time.Second/10)); err != nil {
-		return
+		return err
 	}
 	volumeCtl := &effects.Volume{
 		Streamer: beep.Loop(-1, streamer),
 		Base:     2,
-		Volume:   volumeToDB(p.Volume),
+		Volume:   volumeToDB(volume),
 	}
 	speaker.Play(volumeCtl)
+	return nil
 }
 
 func isMP3(path string) bool {

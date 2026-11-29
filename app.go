@@ -205,6 +205,17 @@ func (a *App) ChooseMusic() string {
 	return path
 }
 
+// PreviewMusic 试听铃声（path 为空则播放内置默认音），循环播放直到 StopPreview
+func (a *App) PreviewMusic(path string) {
+	st := a.store.GetSettings()
+	_ = startPreviewMusic(path, st.Volume)
+}
+
+// StopPreview 停止试听
+func (a *App) StopPreview() {
+	stopAlertMusic()
+}
+
 // TestAlert 立即弹一个测试提醒
 func (a *App) TestAlert() {
 	a.SpawnAlert(Alarm{ID: "test-" + time.Now().Format("150405.000000000"), Title: "测试提醒", Note: "这是一条测试提醒，点击关闭即可。"})
@@ -249,7 +260,13 @@ func (a *App) SpawnAlert(alarm Alarm) {
 		}
 		st := a.store.GetSettings()
 		volume := fmt.Sprintf("%.2f", st.Volume)
+		// 铃声优先级：闹钟独立铃声 > 全局设置 > 内置默认音
 		music := st.MusicPath
+		if alarm.MusicPath != "" {
+			if _, err := os.Stat(alarm.MusicPath); err == nil {
+				music = alarm.MusicPath
+			}
+		}
 		if _, err := os.Stat(music); err != nil {
 			music = "" // 文件不存在则用内置默认音
 		}

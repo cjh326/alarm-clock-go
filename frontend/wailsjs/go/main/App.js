@@ -26,6 +26,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function PreviewMusic(arg1) {
+  return window['go']['main']['App']['PreviewMusic'](arg1);
+}
+
 export function QuitApp() {
   return window['go']['main']['App']['QuitApp']();
 }
@@ -48,6 +52,10 @@ export function SetAutoStart(arg1) {
 
 export function SpawnAlert(arg1) {
   return window['go']['main']['App']['SpawnAlert'](arg1);
+}
+
+export function StopPreview() {
+  return window['go']['main']['App']['StopPreview']();
 }
 
 export function TestAlert() {

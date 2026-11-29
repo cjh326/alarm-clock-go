@@ -10,6 +10,7 @@ export namespace main {
 	    time: string;
 	    weekdays?: number[];
 	    lastFired?: string;
+	    musicPath?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Alarm(source);
@@ -26,6 +27,7 @@ export namespace main {
 	        this.time = source["time"];
 	        this.weekdays = source["weekdays"];
 	        this.lastFired = source["lastFired"];
+	        this.musicPath = source["musicPath"];
 	    }
 	}
 	export class BatchGenReq {
