@@ -1,0 +1,85 @@
+package main
+
+import (
+	"embed"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+//go:embed assets/default_alarm.wav
+var defaultAlarmWAV []byte
+
+//go:embed assets/tray.png
+var trayIconPNG []byte
+
+//go:embed build/windows/icon.ico
+var appIconICO []byte
+
+func main() {
+	// 全屏提醒弹框模式：由主程序带参数二次启动，独立进程
+	if len(os.Args) > 1 && os.Args[1] == "--alert" {
+		runAlert(os.Args[2:])
+		return
+	}
+
+	// 单实例保护
+	if !acquireSingleInstance() {
+		log.Println("已有定时闹钟实例在运行，退出。")
+		return
+	}
+
+	app := NewApp()
+	err := wails.Run(&options.App{
+		Title:            "定时闹钟GO",
+		Width:            1040,
+		Height:           720,
+		MinWidth:         900,
+		MinHeight:        620,
+		AssetServer:      &assetserver.Options{Assets: assets},
+		BackgroundColour: &options.RGBA{R: 247, G: 244, B: 237, A: 255},
+		OnStartup:        app.startup,
+		OnBeforeClose:    app.beforeClose,
+		Windows: &windows.Options{
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+		},
+		Bind: []interface{}{app},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// runAlert 解析弹框参数并启动全屏提醒窗口
+func runAlert(args []string) {
+	a := &alertParams{}
+	for _, s := range args {
+		kv := strings.SplitN(strings.TrimPrefix(s, "--"), "=", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		switch kv[0] {
+		case "title":
+			a.Title = kv[1]
+		case "note":
+			a.Note = kv[1]
+		case "music":
+			a.MusicPath = kv[1]
+		case "volume":
+			a.Volume = parseFloatSafe(kv[1], 0.8)
+		}
+	}
+	if a.Title == "" {
+		a.Title = "闹钟提醒"
+	}
+	startAlertWindow(a)
+}

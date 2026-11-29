@@ -1,0 +1,12 @@
+# 依赖与构建产物 —— 不进版本库
+node_modules/
+frontend/dist/
+build/bin/
+*.exe
+
+# 运行数据（闹钟配置，属个人数据）
+data/
+
+# 系统杂项
+.DS_Store
+Thumbs.db

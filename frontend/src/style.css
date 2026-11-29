@@ -1,0 +1,39 @@
+/* ---------- 全局样式与字号变量 ---------- */
+:root {
+  /* 字号统一走变量 */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-title: 26px;
+  --fs-clock: 120px;
+
+  /* 中国风配色 */
+  --c-bg: #f7f4ed;         /* 米色底 */
+  --c-panel: #fffdf8;      /* 卡片底 */
+  --c-ink: #3b3128;        /* 墨色文字 */
+  --c-ink-light: #8a7f72;  /* 次要文字 */
+  --c-cinnabar: #a63f36;   /* 朱砂红主色 */
+  --c-cinnabar-hover: #c0524a;
+  --c-gold: #b8860b;       /* 赭金点缀 */
+  --c-border: #e8e1d4;
+  --c-success: #4a7c59;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+  font-family: "Source Han Serif SC", "Noto Serif SC", "STSong", "SimSun",
+    "Microsoft YaHei", sans-serif;
+}
+
+body {
+  background: var(--c-bg);
+  overflow: hidden;
+}

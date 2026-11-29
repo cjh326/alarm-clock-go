@@ -1,0 +1,190 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Alarm 闹钟数据模型
+type Alarm struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Note      string `json:"note"`
+	Enabled   bool   `json:"enabled"`
+	Repeat    string `json:"repeat"` // once=一次性 daily=每天 weekly=每周几
+	Date      string `json:"date,omitempty"`
+	Time      string `json:"time"`
+	Weekdays  []int  `json:"weekdays,omitempty"`
+	LastFired string `json:"lastFired,omitempty"`
+}
+
+// Settings 应用设置
+type Settings struct {
+	MusicPath string  `json:"musicPath"`
+	Volume    float64 `json:"volume"`
+}
+
+// Store JSON 文件存储（线程安全）
+type Store struct {
+	mu       sync.Mutex
+	dir      string
+	alarms   []Alarm
+	settings Settings
+}
+
+func dataDir() string {
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "data")
+	}
+	return "data"
+}
+
+func NewStore() (*Store, error) {
+	dir := dataDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+	s := &Store{dir: dir, settings: Settings{Volume: 0.8}}
+	s.loadAlarms()
+	s.loadSettings()
+	return s, nil
+}
+
+func (s *Store) alarmsFile() string { return filepath.Join(s.dir, "alarms.json") }
+func (s *Store) settingsFile() string { return filepath.Join(s.dir, "settings.json") }
+
+func (s *Store) loadAlarms() {
+	b, err := os.ReadFile(s.alarmsFile())
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(b, &s.alarms)
+}
+
+func (s *Store) loadSettings() {
+	b, err := os.ReadFile(s.settingsFile())
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(b, &s.settings)
+}
+
+func (s *Store) saveAlarmsLocked() {
+	b, _ := json.MarshalIndent(s.alarms, "", "  ")
+	tmp := s.alarmsFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0644); err == nil {
+		_ = os.Rename(tmp, s.alarmsFile())
+	}
+}
+
+func (s *Store) saveSettingsLocked() {
+	b, _ := json.MarshalIndent(s.settings, "", "  ")
+	tmp := s.settingsFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0644); err == nil {
+		_ = os.Rename(tmp, s.settingsFile())
+	}
+}
+
+func (s *Store) List() []Alarm {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Alarm, len(s.alarms))
+	copy(out, s.alarms)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Time != out[j].Time {
+			return out[i].Time < out[j].Time
+		}
+		return out[i].Title < out[j].Title
+	})
+	return out
+}
+
+func (s *Store) Save(a Alarm) Alarm {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a.ID == "" {
+		a.ID = newID()
+	}
+	for i := range s.alarms {
+		if s.alarms[i].ID == a.ID {
+			s.alarms[i] = a
+			s.saveAlarmsLocked()
+			return a
+		}
+	}
+	s.alarms = append(s.alarms, a)
+	s.saveAlarmsLocked()
+	return a
+}
+
+func (s *Store) SetEnabled(ids []string, enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for i := range s.alarms {
+		for _, id := range ids {
+			if s.alarms[i].ID == id {
+				s.alarms[i].Enabled = enabled
+				changed = true
+			}
+		}
+	}
+	if changed {
+		s.saveAlarmsLocked()
+	}
+}
+
+func (s *Store) Delete(ids []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	del := map[string]bool{}
+	for _, id := range ids {
+		del[id] = true
+	}
+	out := s.alarms[:0]
+	for _, a := range s.alarms {
+		if !del[a.ID] {
+			out = append(out, a)
+		}
+	}
+	s.alarms = out
+	s.saveAlarmsLocked()
+}
+
+// MarkFired 记录触发时间，防止同一分钟内重复触发
+func (s *Store) MarkFired(id string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.alarms {
+		if s.alarms[i].ID == id {
+			s.alarms[i].LastFired = now.Format("2006-01-02 15:04")
+		}
+	}
+	s.saveAlarmsLocked()
+}
+
+func (s *Store) GetSettings() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings
+}
+
+func (s *Store) SaveSettings(st Settings) Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st.Volume < 0 || st.Volume > 1 {
+		st.Volume = 0.8
+	}
+	s.settings = st
+	s.saveSettingsLocked()
+	return s.settings
+}
+
+func newID() string {
+	// 简单可读 ID：时间戳 + 随机后缀，桌面单机够用
+	return "a" + time.Now().Format("20060102150405") + randSuffix()
+}

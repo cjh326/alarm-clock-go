@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "1.0.0.0"
+  },
+  "info": {
+    "0409": {
+      "ProductVersion": "1.0.0.0",
+      "CompanyName": "",
+      "FileDescription": "定时闹钟GO - 批量定时提醒工具",
+      "LegalCopyright": "",
+      "ProductName": "定时闹钟GO",
+      "Comments": "基于 Go + Wails 的桌面定时闹钟"
+    }
+  }
+}
