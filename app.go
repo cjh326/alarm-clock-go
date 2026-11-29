@@ -54,14 +54,17 @@ func (a *App) startup(ctx context.Context) {
 // domReady 页面加载完毕、窗口已实际显示——此时最大化才真正生效
 // （Wails 的 WindowStartState / runtime.WindowMaximise 在 Windows 无边框窗口上均不生效，
 //  只能直接调 Win32 ShowWindow(SW_MAXIMIZE)）
+// 启动初期 WebView2 的窗口状态变化会吞掉最大化指令，所以重试直到 IsZoomed 确认为止
 func (a *App) domReady(ctx context.Context) {
-	maximizeWindowByTitle("定时闹钟GO")
-	// 兜底：个别机器上 DOM 就绪瞬间窗口尺寸还没定，延迟再补两次
 	go func() {
-		time.Sleep(300 * time.Millisecond)
-		maximizeWindowByTitle("定时闹钟GO")
-		time.Sleep(700 * time.Millisecond)
-		maximizeWindowByTitle("定时闹钟GO")
+		const title = "定时闹钟GO"
+		for i := 0; i < 20; i++ { // 最多重试 20 次 × 500ms = 10 秒
+			maximizeWindowByTitle(title)
+			if isWindowZoomed(title) {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
 	}()
 }
 
@@ -74,6 +77,13 @@ func (a *App) beforeClose(ctx context.Context) bool {
 // ---------- 托盘 ----------
 
 func (a *App) initTray() {
+	// 左键/双击托盘图标 = 直接弹出主窗口（不注册的话左键默认什么都不做）
+	showMain := func(m systray.IMenu) {
+		runtime.WindowUnminimise(a.ctx)
+		runtime.WindowShow(a.ctx)
+	}
+	systray.SetOnClick(showMain)
+	systray.SetOnDClick(showMain)
 	systray.Run(func() {
 		systray.SetIcon(appIconICO)
 		systray.SetTooltip("定时闹钟GO")

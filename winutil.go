@@ -10,11 +10,12 @@ import (
 )
 
 var (
-	user32        = windows.NewLazySystemDLL("user32.dll")
-	pFindWindow   = user32.NewProc("FindWindowW")
-	pSetWindowPos = user32.NewProc("SetWindowPos")
-	pShowWindow   = user32.NewProc("ShowWindow")
+	user32         = windows.NewLazySystemDLL("user32.dll")
+	pFindWindow    = user32.NewProc("FindWindowW")
+	pSetWindowPos  = user32.NewProc("SetWindowPos")
+	pShowWindow    = user32.NewProc("ShowWindow")
 	pSetForeground = user32.NewProc("SetForegroundWindow")
+	pIsZoomed      = user32.NewProc("IsZoomed")
 
 	kernel32    = windows.NewLazySystemDLL("kernel32.dll")
 	pCreateMutx = kernel32.NewProc("CreateMutexW")
@@ -66,4 +67,14 @@ func maximizeWindowByTitle(title string) {
 	if hwnd != 0 {
 		pShowWindow.Call(hwnd, 3) // SW_MAXIMIZE
 	}
+}
+
+// isWindowZoomed 检查指定标题的窗口当前是否已最大化
+func isWindowZoomed(title string) bool {
+	hwnd := findWindowByTitle(title)
+	if hwnd == 0 {
+		return false
+	}
+	z, _, _ := pIsZoomed.Call(hwnd)
+	return z != 0
 }
