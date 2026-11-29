@@ -41,6 +41,8 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	// 无边框窗口下 WindowStartState: Maximised 在 Windows 上不生效，主动最大化兜底
+	runtime.WindowMaximise(ctx)
 	store, err := NewStore()
 	if err != nil {
 		runtime.LogErrorf(ctx, "初始化存储失败: %v", err)
