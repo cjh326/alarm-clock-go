@@ -58,3 +58,12 @@ func activateExisting() {
 	pShowWindow.Call(hwnd, 9) // SW_RESTORE（对托盘隐藏的窗口同样有效）
 	pSetForeground.Call(hwnd)
 }
+
+// maximizeWindowByTitle 用 Win32 ShowWindow(SW_MAXIMIZE) 强制最大化指定标题的窗口
+// （Wails runtime.WindowMaximise 在无边框窗口上实测不生效，只能走系统 API）
+func maximizeWindowByTitle(title string) {
+	hwnd := findWindowByTitle(title)
+	if hwnd != 0 {
+		pShowWindow.Call(hwnd, 3) // SW_MAXIMIZE
+	}
+}

@@ -52,13 +52,16 @@ func (a *App) startup(ctx context.Context) {
 }
 
 // domReady 页面加载完毕、窗口已实际显示——此时最大化才真正生效
-// （无边框窗口下 WindowStartState 和 OnStartup 时机调最大化在 Windows 上都会被吞掉）
+// （Wails 的 WindowStartState / runtime.WindowMaximise 在 Windows 无边框窗口上均不生效，
+//  只能直接调 Win32 ShowWindow(SW_MAXIMIZE)）
 func (a *App) domReady(ctx context.Context) {
-	runtime.WindowMaximise(ctx)
-	// 兜底：个别机器上 DOM 就绪瞬间窗口尺寸还没定，延迟再补一次
+	maximizeWindowByTitle("定时闹钟GO")
+	// 兜底：个别机器上 DOM 就绪瞬间窗口尺寸还没定，延迟再补两次
 	go func() {
 		time.Sleep(300 * time.Millisecond)
-		runtime.WindowMaximise(ctx)
+		maximizeWindowByTitle("定时闹钟GO")
+		time.Sleep(700 * time.Millisecond)
+		maximizeWindowByTitle("定时闹钟GO")
 	}()
 }
 
