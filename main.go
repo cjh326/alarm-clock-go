@@ -79,6 +79,8 @@ func runAlert(args []string) {
 			a.MusicPath = kv[1]
 		case "volume":
 			a.Volume = parseFloatSafe(kv[1], 0.8)
+		case "theme":
+			a.Theme = kv[1]
 		}
 	}
 	if a.Title == "" {

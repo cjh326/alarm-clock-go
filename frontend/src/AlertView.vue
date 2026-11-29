@@ -1,12 +1,25 @@
 <template>
   <div class="alert-page">
-    <div class="alert-inner">
-      <div class="alert-ring">钟</div>
+    <!-- 主题色光晕背景 -->
+    <div class="glow glow-a"></div>
+    <div class="glow glow-b"></div>
+
+    <!-- iOS 风格毛玻璃卡片 -->
+    <div class="alert-card">
+      <div class="bell-badge">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+        </svg>
+      </div>
+
       <h1 class="alert-title">{{ info.title }}</h1>
       <p v-if="info.note" class="alert-note">{{ info.note }}</p>
+
       <div class="alert-clock">{{ clock }}</div>
       <div class="alert-date">{{ date }}</div>
-      <button class="alert-close" @click="quit">我知道了，关闭提醒</button>
+
+      <button class="alert-close" @click="quit">我知道了</button>
     </div>
   </div>
 </template>
@@ -19,14 +32,14 @@ const ctl = () => window.go.main.AlertController
 const Info = () => ctl().Info()
 const Quit = () => ctl().Quit()
 
-const info = ref({ title: '闹钟提醒', note: '' })
+const info = ref({ title: '闹钟提醒', note: '', theme: '' })
 const clock = ref('')
 const date = ref('')
 let timer = null
 
 function tick() {
   const now = new Date()
-  clock.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+  clock.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const week = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()]
   date.value = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 · 星期${week}`
 }
@@ -35,6 +48,8 @@ onMounted(async () => {
   try {
     info.value = await Info()
   } catch (e) { /* 保底显示默认标题 */ }
+  // 弹框 UI 跟随主界面皮肤（style.css 的 html[data-theme] 变量集）
+  document.documentElement.dataset.theme = info.value.theme || 'light'
   tick()
   timer = setInterval(tick, 1000)
 })
@@ -51,72 +66,112 @@ function quit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background:
-    radial-gradient(900px 500px at 50% 20%, rgba(166, 63, 54, 0.28), transparent),
-    linear-gradient(160deg, #241f1a 0%, #1a1613 60%, #0f0d0b 100%);
-  color: #f3e9d9;
+  background: linear-gradient(180deg, var(--bg, #f2f2f7) 0%, var(--bg-deep, #e8e9ee) 100%);
+  color: var(--ink, #1c1c1e);
   user-select: none;
+  overflow: hidden;
+  position: relative;
 }
-.alert-inner { text-align: center; padding: 40px; }
-.alert-ring {
-  width: 110px; height: 110px;
-  margin: 0 auto 30px;
-  display: flex; align-items: center; justify-content: center;
-  border: 3px solid rgba(192, 82, 74, 0.85);
+
+/* 主题色柔光光晕 */
+.glow {
+  position: absolute;
   border-radius: 50%;
-  color: #e8b4ad;
-  font-size: 46px;
-  font-weight: 700;
-  animation: pulse 1.2s ease-in-out infinite;
-  box-shadow: 0 0 0 0 rgba(192, 82, 74, 0.45);
+  filter: blur(90px);
+  opacity: 0.55;
+  pointer-events: none;
 }
-@keyframes pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(192, 82, 74, 0.45); transform: scale(1); }
-  50%  { box-shadow: 0 0 0 26px rgba(192, 82, 74, 0); transform: scale(1.04); }
-  100% { box-shadow: 0 0 0 0 rgba(192, 82, 74, 0); transform: scale(1); }
+.glow-a {
+  width: 640px; height: 640px;
+  top: -180px; left: -140px;
+  background: var(--accent-soft, rgba(0, 122, 255, 0.12));
 }
+.glow-b {
+  width: 560px; height: 560px;
+  bottom: -200px; right: -120px;
+  background: var(--accent-soft, rgba(0, 122, 255, 0.12));
+}
+
+.alert-card {
+  position: relative;
+  z-index: 1;
+  width: min(720px, 86vw);
+  padding: 52px 56px 46px;
+  text-align: center;
+  background: var(--panel, rgba(255, 255, 255, 0.78));
+  backdrop-filter: blur(48px) saturate(1.4);
+  -webkit-backdrop-filter: blur(48px) saturate(1.4);
+  border: 1px solid var(--border, rgba(60, 60, 67, 0.13));
+  border-radius: 44px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.14);
+  animation: cardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(26px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.bell-badge {
+  width: 76px; height: 76px;
+  margin: 0 auto 22px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--accent, #007aff);
+  background: var(--accent-soft, rgba(0, 122, 255, 0.12));
+  border-radius: 26px;
+  animation: bellPulse 1.6s ease-in-out infinite;
+}
+@keyframes bellPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.07); }
+}
+
 .alert-title {
-  margin: 0 0 14px;
-  font-size: 52px;
-  letter-spacing: 6px;
-  color: #f8f1e4;
+  margin: 0 0 10px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ink, #1c1c1e);
 }
 .alert-note {
-  margin: 0 auto 30px;
-  max-width: 720px;
-  font-size: 22px;
-  line-height: 1.7;
-  color: #cdbfa8;
+  margin: 0 auto 8px;
+  max-width: 560px;
+  font-size: 19px;
+  line-height: 1.6;
+  font-weight: 400;
+  color: var(--ink-2, #8e8e93);
 }
+
 .alert-clock {
-  font-size: var(--fs-clock, 120px);
-  font-weight: 700;
-  line-height: 1.1;
-  color: #f3e9d9;
+  margin-top: 18px;
+  font-size: 108px;
+  font-weight: 200;
+  line-height: 1.05;
+  letter-spacing: 2px;
+  color: var(--ink, #1c1c1e);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 4px;
 }
 .alert-date {
-  margin-top: 10px;
-  font-size: 18px;
-  color: #9d9284;
-  letter-spacing: 3px;
+  margin-top: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: var(--ink-2, #8e8e93);
 }
+
 .alert-close {
-  margin-top: 56px;
-  padding: 16px 64px;
-  font-size: 22px;
-  letter-spacing: 4px;
-  color: #fff8ef;
-  background: linear-gradient(180deg, #b5544b, #96382f);
+  margin-top: 40px;
+  padding: 16px 72px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #ffffff;
+  background: var(--accent, #007aff);
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(166, 63, 54, 0.5);
-  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 10px 28px var(--accent-soft, rgba(0, 122, 255, 0.12));
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
-.alert-close:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 30px rgba(166, 63, 54, 0.65);
-}
+.alert-close:hover  { filter: brightness(1.08); }
+.alert-close:active { transform: scale(0.96); }
 </style>
