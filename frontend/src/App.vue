@@ -1,72 +1,80 @@
 <template>
   <div class="page">
-    <!-- 顶部 -->
+    <!-- 顶部：iOS 毛玻璃导航栏 -->
     <header class="header">
       <div class="brand">
-        <span class="brand-mark">钟</span>
+        <div class="brand-icon">⏰</div>
         <div>
-          <h1 class="brand-title">定时闹钟GO</h1>
-          <div class="brand-sub">批量管理 · 到点全屏提醒</div>
+          <h1 class="brand-title">定时闹钟</h1>
+          <div class="brand-sub">{{ enabledCount }} 个提醒进行中</div>
         </div>
       </div>
       <div class="header-actions">
-        <el-button plain @click="openSettings">设 置</el-button>
-        <el-button plain @click="openBatchGen">批量生成</el-button>
-        <el-button type="primary" @click="openEditor()">＋ 新建闹钟</el-button>
+        <button class="icon-btn" title="设置" @click="openSettings">
+          <span>⚙</span>
+        </button>
+        <button class="icon-btn" title="批量生成" @click="openBatchGen">
+          <span>⊞</span>
+        </button>
+        <button class="primary-btn" @click="openEditor()">＋ 新建</button>
+        <button class="icon-btn danger" title="退出程序" @click="confirmQuit">
+          <span>⏻</span>
+        </button>
       </div>
     </header>
 
     <!-- 批量操作条 -->
     <transition name="fade">
       <div v-if="selected.length" class="bulk-bar">
-        <span class="bulk-tip">已选 {{ selected.length }} 项：</span>
-        <el-button size="small" type="success" plain @click="bulkEnable(true)">批量启用</el-button>
-        <el-button size="small" warning plain @click="bulkEnable(false)">批量停用</el-button>
-        <el-button size="small" type="danger" plain @click="bulkDelete">批量删除</el-button>
-        <el-button size="small" link @click="clearSelection">取消选择</el-button>
+        <span class="bulk-tip">已选 {{ selected.length }} 项</span>
+        <button class="pill-btn green" @click="bulkEnable(true)">启用</button>
+        <button class="pill-btn orange" @click="bulkEnable(false)">停用</button>
+        <button class="pill-btn red" @click="bulkDelete">删除</button>
+        <button class="pill-btn ghost" @click="clearSelection">取消</button>
       </div>
     </transition>
 
-    <!-- 列表 -->
+    <!-- 列表：iOS 卡片式 -->
     <main class="list-wrap">
-      <el-table
-        ref="tableRef"
-        :data="alarms"
-        height="100%"
-        stripe
-        @selection-change="onSelectionChange"
-        empty-text="还没有闹钟，点右上角「新建闹钟」或「批量生成」"
-      >
-        <el-table-column type="selection" width="46" />
-        <el-table-column label="时间" width="110">
-          <template #default="{ row }">
-            <span class="time-text">{{ row.time }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="title" label="标题" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="note-text">{{ row.note || '—' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="重复" width="170">
-          <template #default="{ row }">{{ repeatText(row) }}</template>
-        </el-table-column>
-        <el-table-column label="启用" width="90" align="center">
-          <template #default="{ row }">
-            <el-switch
-              :model-value="row.enabled"
-              @change="v => toggleOne(row, v)"
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="140" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEditor(row)">编辑</el-button>
-            <el-button link type="danger" @click="delOne(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="table-card">
+        <el-table
+          ref="tableRef"
+          :data="alarms"
+          height="100%"
+          @selection-change="onSelectionChange"
+          empty-text="还没有闹钟，点右上角「＋ 新建」或「批量生成」"
+          class="ios-table"
+        >
+          <el-table-column type="selection" width="46" />
+          <el-table-column label="时间" width="120">
+            <template #default="{ row }">
+              <span class="time-text">{{ row.time }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip />
+          <el-table-column prop="note" label="备注" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="note-text">{{ row.note || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="重复" width="160">
+            <template #default="{ row }">
+              <span class="repeat-tag">{{ repeatText(row) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="启用" width="80" align="center">
+            <template #default="{ row }">
+              <el-switch :model-value="row.enabled" @change="v => toggleOne(row, v)" />
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" align="center">
+            <template #default="{ row }">
+              <button class="link-btn" @click="openEditor(row)">编辑</button>
+              <button class="link-btn red" @click="delOne(row)">删除</button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </main>
 
     <!-- 编辑弹窗 -->
@@ -101,8 +109,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editorVisible = false">取 消</el-button>
-        <el-button type="primary" @click="saveEditor">保 存</el-button>
+        <el-button round @click="editorVisible = false">取消</el-button>
+        <el-button round type="primary" @click="saveEditor">保存</el-button>
       </template>
     </el-dialog>
 
@@ -164,29 +172,73 @@
       </el-form>
       <div class="gen-preview" v-if="genCount > 0">将生成 <b>{{ genCount }}</b> 个闹钟</div>
       <template #footer>
-        <el-button @click="genVisible = false">取 消</el-button>
-        <el-button type="primary" :loading="genLoading" @click="doBatchGen">生成</el-button>
+        <el-button round @click="genVisible = false">取消</el-button>
+        <el-button round type="primary" :loading="genLoading" @click="doBatchGen">生成</el-button>
       </template>
     </el-dialog>
 
     <!-- 设置弹窗 -->
-    <el-dialog v-model="settingsVisible" title="设置" width="460px" destroy-on-close>
-      <el-form label-width="86px" label-position="left">
-        <el-form-item label="提醒音乐">
+    <el-dialog v-model="settingsVisible" title="设置" width="480px" destroy-on-close>
+      <div class="settings-group">
+        <div class="group-title">外观</div>
+        <div class="row-card">
+          <span class="row-label">皮肤</span>
+          <div class="skin-row">
+            <button
+              v-for="t in themes" :key="t.key"
+              class="skin-dot" :class="{ active: settings.theme === t.key }"
+              :style="{ background: t.swatch }"
+              :title="t.name"
+              @click="applyTheme(t.key)"
+            >
+              <span v-if="settings.theme === t.key" class="skin-check">✓</span>
+            </button>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">开机自动启动</span>
+          <el-switch :model-value="autoStart" @change="toggleAutoStart" />
+        </div>
+        <div class="row-card">
+          <span class="row-label">关闭窗口时最小化到托盘</span>
+          <span class="row-note">点右上角 ✕ 只会隐藏窗口</span>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="group-title">提醒音乐</div>
+        <div class="row-card">
+          <span class="row-label">音乐文件</span>
           <div class="music-row">
             <span class="music-path">{{ settings.musicPath || '内置默认提示音' }}</span>
-            <el-button size="small" @click="pickMusic">选择文件</el-button>
-            <el-button size="small" link type="danger" v-if="settings.musicPath" @click="settings.musicPath = ''">恢复默认</el-button>
+            <button class="pill-btn ghost" @click="pickMusic">选择</button>
+            <button class="pill-btn ghost" v-if="settings.musicPath" @click="settings.musicPath = ''">默认</button>
           </div>
-        </el-form-item>
-        <el-form-item label="音量">
-          <el-slider v-model="volumePct" :min="0" :max="100" style="width: 220px" />
-          <span class="vol-text">{{ volumePct }}%</span>
-        </el-form-item>
-      </el-form>
+        </div>
+        <div class="row-card">
+          <span class="row-label">音量</span>
+          <div class="vol-row">
+            <el-slider v-model="volumePct" :min="0" :max="100" style="width: 170px" />
+            <span class="vol-text">{{ volumePct }}%</span>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">试听效果</span>
+          <button class="pill-btn ghost" @click="testAlert">试弹框</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="group-title">关于</div>
+        <div class="row-card">
+          <span class="row-label">定时闹钟 GO</span>
+          <span class="row-note">v1.1 · Wails + Vue</span>
+        </div>
+      </div>
+
       <template #footer>
-        <el-button @click="testAlert">试弹框</el-button>
-        <el-button type="primary" @click="saveSettings">保 存</el-button>
+        <el-button round @click="settingsVisible = false">取消</el-button>
+        <el-button round type="primary" @click="saveSettings">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -198,6 +250,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   GetAlarms, SaveAlarm, SetAlarmsEnabled, DeleteAlarms,
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, TestAlert,
+  GetAutoStart, SetAutoStart, QuitApp,
 } from '../wailsjs/go/main/App'
 import { EventsOn } from '../wailsjs/runtime/runtime'
 
@@ -207,6 +260,13 @@ const weekdayOptions = [
   { value: 0, label: '日' },
 ]
 
+const themes = [
+  { key: 'light', name: 'iOS 浅色', swatch: 'linear-gradient(135deg,#ffffff,#d8dce4)' },
+  { key: 'dark', name: 'iOS 深色', swatch: 'linear-gradient(135deg,#3a3a3c,#0f0f10)' },
+  { key: 'vermilion', name: '朱砂', swatch: 'linear-gradient(135deg,#e08a7e,#c2453a)' },
+  { key: 'mint', name: '青瓷', swatch: 'linear-gradient(135deg,#7fd8b0,#0e9f6e)' },
+]
+
 const alarms = ref([])
 const selected = ref([])
 const tableRef = ref()
@@ -214,8 +274,10 @@ const editorVisible = ref(false)
 const genVisible = ref(false)
 const genLoading = ref(false)
 const settingsVisible = ref(false)
-const settings = reactive({ musicPath: '', volume: 0.8 })
+const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8 })
+const autoStart = ref(false)
 const volumePct = ref(80)
+const enabledCount = computed(() => alarms.value.filter(a => a.enabled).length)
 
 const form = reactive({
   id: '', title: '', note: '', repeat: 'once', enabled: true,
@@ -230,15 +292,13 @@ const gen = reactive({
 })
 
 const genCount = computed(() => {
-  let n = 0
   const times = gen.timeMode === 'list'
-    ? parseTimeList(gen.timeListText)
+    ? parseTimeList(gen.timeListText).length
     : spreadRange(gen.rangeStartD, gen.rangeEndD, gen.intervalMin).length
   const dates = gen.repeat === 'once'
     ? (gen.dateRange && gen.dateRange.length === 2 ? daysBetween(gen.dateRange[0], gen.dateRange[1]) : 0)
     : 1
-  n = times * Math.max(dates, gen.repeat === 'once' ? 0 : 1)
-  return n
+  return times * Math.max(dates, gen.repeat === 'once' ? 0 : 1)
 })
 
 function parseTimeList(text) {
@@ -268,11 +328,27 @@ function daysBetween(a, b) {
   return Math.round((d2 - d1) / 86400000) + 1
 }
 
+function applyTheme(key) {
+  settings.theme = key
+  document.documentElement.dataset.theme = key
+  document.documentElement.classList.toggle('dark', key === 'dark')
+}
+
 async function refresh() {
   alarms.value = await GetAlarms()
 }
 
 onMounted(async () => {
+  // 先取设置应用皮肤，避免闪默认色
+  try {
+    const s = await GetSettings()
+    settings.theme = s.theme || 'light'
+    settings.musicPath = s.musicPath || ''
+    settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
+    volumePct.value = Math.round(settings.volume * 100)
+  } catch (e) { /* 用默认皮肤 */ }
+  applyTheme(settings.theme)
+  autoStart.value = await GetAutoStart().catch(() => false)
   await refresh()
   EventsOn('alarms:changed', refresh)
 })
@@ -406,10 +482,22 @@ async function doBatchGen() {
 
 async function openSettings() {
   const s = await GetSettings()
+  settings.theme = s.theme || 'light'
   settings.musicPath = s.musicPath || ''
   settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
   volumePct.value = Math.round(settings.volume * 100)
+  autoStart.value = await GetAutoStart().catch(() => false)
   settingsVisible.value = true
+}
+
+async function toggleAutoStart(v) {
+  try {
+    await SetAutoStart(!!v)
+    autoStart.value = !!v
+    ElMessage.success(v ? '已开启开机启动' : '已取消开机启动')
+  } catch (e) {
+    ElMessage.error('设置失败：' + e)
+  }
 }
 
 async function pickMusic() {
@@ -419,7 +507,7 @@ async function pickMusic() {
 
 async function saveSettings() {
   settings.volume = volumePct.value / 100
-  await SaveSettings({ musicPath: settings.musicPath, volume: settings.volume })
+  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume })
   settingsVisible.value = false
   ElMessage.success('已保存')
 }
@@ -429,6 +517,15 @@ function testAlert() {
   settingsVisible.value = false
   ElMessage.info('已弹出测试提醒')
 }
+
+async function confirmQuit() {
+  await ElMessageBox.confirm('确定退出定时闹钟吗？退出后将不再提醒。', '退出程序', {
+    type: 'warning',
+    confirmButtonText: '退出',
+    cancelButtonText: '先不退',
+  })
+  QuitApp()
+}
 </script>
 
 <style scoped>
@@ -436,59 +533,154 @@ function testAlert() {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(1200px 400px at 110% -10%, rgba(166, 63, 54, 0.05), transparent),
-    var(--c-bg);
+  background: var(--bg);
 }
 
+/* ---- 毛玻璃导航栏 ---- */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 26px 14px;
-  border-bottom: 1px solid var(--c-border);
-  background: var(--c-panel);
+  padding: 14px 24px;
+  background: var(--panel);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 14px; }
-.brand-mark {
-  width: 46px; height: 46px;
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-icon {
+  width: 44px; height: 44px;
   display: flex; align-items: center; justify-content: center;
-  background: var(--c-cinnabar);
-  color: #fff8ef;
-  border-radius: 10px;
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(166, 63, 54, 0.3);
+  background: var(--accent);
+  border-radius: var(--r-md);
+  font-size: 22px;
+  box-shadow: var(--shadow);
 }
-.brand-title {
-  margin: 0; font-size: var(--fs-title); letter-spacing: 2px; color: var(--c-ink);
-}
-.brand-sub { font-size: var(--fs-xs); color: var(--c-ink-light); letter-spacing: 1px; }
-.header-actions .el-button--primary { background: var(--c-cinnabar); border-color: var(--c-cinnabar); }
-.header-actions .el-button--primary:hover { background: var(--c-cinnabar-hover); border-color: var(--c-cinnabar-hover); }
+.brand-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: var(--ink); }
+.brand-sub { font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
 
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 38px; height: 38px;
+  border: none; border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 17px;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+.icon-btn:hover { transform: scale(1.08); }
+.icon-btn.danger { background: rgba(255, 59, 48, 0.12); color: var(--danger); }
+.primary-btn {
+  height: 38px; padding: 0 18px;
+  border: none; border-radius: 19px;
+  background: var(--accent); color: #fff;
+  font-size: var(--fs-md); font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s, filter 0.15s;
+}
+.primary-btn:hover { filter: brightness(1.1); transform: scale(1.03); }
+.primary-btn:active { transform: scale(0.97); }
+
+/* ---- 批量操作条 ---- */
 .bulk-bar {
-  display: flex; align-items: center; gap: 6px;
-  padding: 8px 26px;
-  background: #fdf6ec;
-  border-bottom: 1px solid var(--c-border);
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 24px;
+  background: var(--panel);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
 }
-.bulk-tip { font-size: var(--fs-sm); color: var(--c-gold); margin-right: 8px; }
+.bulk-tip { font-size: var(--fs-sm); color: var(--accent); font-weight: 600; margin-right: 6px; }
+.pill-btn {
+  height: 30px; padding: 0 16px;
+  border: none; border-radius: 15px;
+  font-size: var(--fs-sm); font-weight: 500;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+}
+.pill-btn:hover { filter: brightness(1.08); }
+.pill-btn:active { transform: scale(0.96); }
+.pill-btn.green { background: var(--success); color: #fff; }
+.pill-btn.orange { background: var(--warning); color: #fff; }
+.pill-btn.red { background: var(--danger); color: #fff; }
+.pill-btn.ghost { background: var(--accent-soft); color: var(--accent); }
 
-.list-wrap { flex: 1; padding: 14px 26px 20px; min-height: 0; }
-.time-text { font-size: var(--fs-lg); font-weight: 600; color: var(--c-cinnabar); font-variant-numeric: tabular-nums; }
-.note-text { color: var(--c-ink-light); }
+/* ---- 列表 ---- */
+.list-wrap { flex: 1; padding: 16px 24px 20px; min-height: 0; }
+.table-card {
+  height: 100%;
+  background: var(--panel-solid);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.time-text {
+  font-size: 20px; font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+.note-text { color: var(--ink-2); font-size: var(--fs-sm); }
+.repeat-tag {
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 10px;
+  border-radius: 10px;
+}
+.link-btn {
+  border: none; background: none;
+  color: var(--accent); font-size: var(--fs-sm);
+  cursor: pointer; padding: 4px 8px; border-radius: var(--r-sm);
+}
+.link-btn:hover { background: var(--accent-soft); }
+.link-btn.red { color: var(--danger); }
+.link-btn.red:hover { background: rgba(255, 59, 48, 0.1); }
 
-.gen-preview { text-align: right; color: var(--c-ink-light); font-size: var(--fs-sm); padding: 4px 8px; }
-.range-row { display: flex; align-items: center; }
-.range-sep { margin: 0 8px; color: var(--c-ink-light); }
-.range-label { margin-right: 8px; color: var(--c-ink-light); }
-.music-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+/* ---- 设置面板：iOS 分组列表 ---- */
+.settings-group { margin-bottom: 18px; }
+.group-title {
+  font-size: var(--fs-xs); color: var(--ink-2);
+  text-transform: uppercase; letter-spacing: 1px;
+  margin: 0 4px 8px;
+}
+.row-card {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--panel-solid);
+  border-bottom: 1px solid var(--border);
+}
+.settings-group .row-card:first-of-type { border-radius: var(--r-md) var(--r-md) 0 0; }
+.settings-group .row-card:last-of-type { border-radius: 0 0 var(--r-md) var(--r-md); border-bottom: none; }
+.settings-group .row-card:only-of-type { border-radius: var(--r-md); border-bottom: none; }
+.row-label { font-size: var(--fs-md); color: var(--ink); }
+.row-note { font-size: var(--fs-xs); color: var(--ink-2); }
+
+.skin-row { display: flex; gap: 10px; }
+.skin-dot {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.skin-dot:hover { transform: scale(1.12); }
+.skin-dot.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.skin-check { color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+
+.music-row { display: flex; align-items: center; gap: 8px; }
 .music-path {
-  flex: 1; font-size: var(--fs-xs); color: var(--c-ink-light);
+  max-width: 180px; font-size: var(--fs-xs); color: var(--ink-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.vol-text { margin-left: 10px; color: var(--c-ink-light); font-size: var(--fs-sm); }
+.vol-row { display: flex; align-items: center; }
+.vol-text { margin-left: 10px; color: var(--ink-2); font-size: var(--fs-sm); width: 40px; }
+
+.gen-preview { text-align: right; color: var(--ink-2); font-size: var(--fs-sm); padding: 4px 8px; }
+.range-row { display: flex; align-items: center; }
+.range-sep { margin: 0 8px; color: var(--ink-2); }
+.range-label { margin-right: 8px; color: var(--ink-2); }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }

@@ -1,4 +1,4 @@
-/* ---------- 全局样式与字号变量 ---------- */
+/* ---------- iOS 风格全局样式：字号变量 + 多皮肤 ---------- */
 :root {
   /* 字号统一走变量 */
   --fs-xs: 12px;
@@ -9,16 +9,80 @@
   --fs-title: 26px;
   --fs-clock: 120px;
 
-  /* 中国风配色 */
-  --c-bg: #f7f4ed;         /* 米色底 */
-  --c-panel: #fffdf8;      /* 卡片底 */
-  --c-ink: #3b3128;        /* 墨色文字 */
-  --c-ink-light: #8a7f72;  /* 次要文字 */
-  --c-cinnabar: #a63f36;   /* 朱砂红主色 */
-  --c-cinnabar-hover: #c0524a;
-  --c-gold: #b8860b;       /* 赭金点缀 */
-  --c-border: #e8e1d4;
-  --c-success: #4a7c59;
+  /* iOS 圆角体系 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 26px;
+}
+
+/* ---------- 皮肤：iOS 浅色（默认） ---------- */
+html[data-theme="light"], html {
+  --bg: #f2f2f7;
+  --bg-deep: #e8e9ee;
+  --panel: rgba(255, 255, 255, 0.78);
+  --panel-solid: #ffffff;
+  --ink: #1c1c1e;
+  --ink-2: #8e8e93;
+  --accent: #007aff;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --danger: #ff3b30;
+  --success: #34c759;
+  --warning: #ff9500;
+  --border: rgba(60, 60, 67, 0.13);
+  --shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+  --el-color-primary: #007aff;
+}
+/* ---------- 皮肤：iOS 深色 ---------- */
+html[data-theme="dark"] {
+  --bg: #0f0f10;
+  --bg-deep: #0a0a0b;
+  --panel: rgba(40, 40, 44, 0.82);
+  --panel-solid: #1f2023;
+  --ink: #f5f5f7;
+  --ink-2: #98989d;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+  --danger: #ff453a;
+  --success: #30d158;
+  --warning: #ffd60a;
+  --border: rgba(255, 255, 255, 0.10);
+  --shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
+  --el-color-primary: #0a84ff;
+}
+/* ---------- 皮肤：朱砂（中国风浅色） ---------- */
+html[data-theme="vermilion"] {
+  --bg: #faf3ef;
+  --bg-deep: #f3e8e0;
+  --panel: rgba(255, 251, 247, 0.82);
+  --panel-solid: #fffbf7;
+  --ink: #33241e;
+  --ink-2: #9b8578;
+  --accent: #c2453a;
+  --accent-soft: rgba(194, 69, 58, 0.12);
+  --danger: #d5504a;
+  --success: #4a7c59;
+  --warning: #c9862b;
+  --border: rgba(120, 80, 60, 0.15);
+  --shadow: 0 2px 16px rgba(120, 60, 40, 0.08);
+  --el-color-primary: #c2453a;
+}
+/* ---------- 皮肤：青瓷 ---------- */
+html[data-theme="mint"] {
+  --bg: #f0f7f3;
+  --bg-deep: #e4efe8;
+  --panel: rgba(252, 255, 253, 0.8);
+  --panel-solid: #fcfffd;
+  --ink: #1e3328;
+  --ink-2: #7e948a;
+  --accent: #0e9f6e;
+  --accent-soft: rgba(14, 159, 110, 0.12);
+  --danger: #e05252;
+  --success: #0e9f6e;
+  --warning: #d69e2e;
+  --border: rgba(30, 80, 55, 0.14);
+  --shadow: 0 2px 16px rgba(30, 80, 55, 0.08);
+  --el-color-primary: #0e9f6e;
 }
 
 * { box-sizing: border-box; }
@@ -28,12 +92,26 @@ html, body, #app {
   padding: 0;
   height: 100%;
   font-size: var(--fs-md);
-  color: var(--c-ink);
-  font-family: "Source Han Serif SC", "Noto Serif SC", "STSong", "SimSun",
-    "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  font-family: -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
-  background: var(--c-bg);
+  background: var(--bg);
   overflow: hidden;
+  transition: background 0.25s ease;
+}
+
+/* Element Plus 控件统一走皮肤变量 */
+.el-button--primary { --el-button-bg-color: var(--accent); --el-button-border-color: var(--accent); }
+.el-dialog { border-radius: var(--r-lg) !important; }
+.el-switch.is-checked .el-switch__core { --el-switch-on-color: var(--accent); }
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-radio__input.is-checked .el-radio__inner { background-color: var(--accent); border-color: var(--accent); }
+.el-checkbox__input.is-checked + .el-checkbox__label,
+.el-radio__input.is-checked + .el-radio__label { color: var(--accent); }
+.el-radio-button__original-radio:checked + .el-radio-button__inner {
+  background: var(--accent); border-color: var(--accent);
 }

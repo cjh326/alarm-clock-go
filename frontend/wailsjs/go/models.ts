@@ -59,6 +59,7 @@ export namespace main {
 	    }
 	}
 	export class Settings {
+	    theme: string;
 	    musicPath: string;
 	    volume: number;
 	
@@ -68,6 +69,7 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.theme = source["theme"];
 	        this.musicPath = source["musicPath"];
 	        this.volume = source["volume"];
 	    }

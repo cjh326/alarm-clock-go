@@ -10,13 +10,19 @@ export function DeleteAlarms(arg1:Array<string>):Promise<void>;
 
 export function GetAlarms():Promise<Array<main.Alarm>>;
 
+export function GetAutoStart():Promise<boolean>;
+
 export function GetSettings():Promise<main.Settings>;
+
+export function QuitApp():Promise<void>;
 
 export function SaveAlarm(arg1:main.Alarm):Promise<main.Alarm>;
 
 export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
 
 export function SetAlarmsEnabled(arg1:Array<string>,arg2:boolean):Promise<void>;
+
+export function SetAutoStart(arg1:boolean):Promise<void>;
 
 export function SpawnAlert(arg1:main.Alarm):Promise<void>;
 

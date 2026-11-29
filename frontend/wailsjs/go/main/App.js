@@ -18,8 +18,16 @@ export function GetAlarms() {
   return window['go']['main']['App']['GetAlarms']();
 }
 
+export function GetAutoStart() {
+  return window['go']['main']['App']['GetAutoStart']();
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
+}
+
+export function QuitApp() {
+  return window['go']['main']['App']['QuitApp']();
 }
 
 export function SaveAlarm(arg1) {
@@ -32,6 +40,10 @@ export function SaveSettings(arg1) {
 
 export function SetAlarmsEnabled(arg1, arg2) {
   return window['go']['main']['App']['SetAlarmsEnabled'](arg1, arg2);
+}
+
+export function SetAutoStart(arg1) {
+  return window['go']['main']['App']['SetAutoStart'](arg1);
 }
 
 export function SpawnAlert(arg1) {

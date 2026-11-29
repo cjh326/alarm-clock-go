@@ -13,7 +13,11 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { Info, Quit } from '../wailsjs/go/main/AlertController'
+
+// 直接走 window.go 桥（wails 绑定生成器只为 App 生成文件，AlertController 手动调）
+const ctl = () => window.go.main.AlertController
+const Info = () => ctl().Info()
+const Quit = () => ctl().Quit()
 
 const info = ref({ title: '闹钟提醒', note: '' })
 const clock = ref('')

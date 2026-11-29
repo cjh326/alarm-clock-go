@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""生成定时闹钟GO的资源文件：默认提示音 WAV、应用图标 PNG、托盘 PNG、ICO"""
+"""生成定时闹钟GO的资源文件：默认提示音 WAV、应用图标 PNG/ICO（超采样 iOS 风格）"""
 import math
 import struct
 import wave
 import zlib
 import os
+from array import array
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.makedirs(os.path.join(ROOT, 'build', 'windows'), exist_ok=True)
@@ -14,14 +15,12 @@ os.makedirs(os.path.join(ROOT, 'assets'), exist_ok=True)
 SR = 44100
 notes = [783.99, 987.77, 1318.51]  # G5 B5 E6，柔和上行
 seg_len = 0.9
-total = int(SR * seg_len * len(notes)) + int(SR * 0.5)
 samples = []
 for i, freq in enumerate(notes):
     start = int(SR * seg_len * i)
     dur = int(SR * seg_len)
     for t in range(dur):
         tt = t / SR
-        # 指数衰减包络 + 基音与两个泛音，模拟钟声
         env = math.exp(-3.5 * tt)
         v = (math.sin(2*math.pi*freq*tt) * 0.6
              + math.sin(2*math.pi*freq*2*tt) * 0.22
@@ -30,7 +29,6 @@ for i, freq in enumerate(notes):
         while idx >= len(samples):
             samples.append(0.0)
         samples[idx] += v * env * 0.32
-# 尾部补零 + 轻微整体淡入避免爆音
 tail = int(SR * 0.5)
 while len(samples) < int(SR*seg_len*len(notes)) + tail:
     samples.append(0.0)
@@ -41,19 +39,121 @@ with wave.open(os.path.join(ROOT, 'assets', 'default_alarm.wav'), 'wb') as w:
     w.setsampwidth(2)
     w.setframerate(SR)
     w.writeframes(frames)
-print('default_alarm.wav OK, %d frames, %.1fs' % (len(samples), len(samples)/SR))
+print('default_alarm.wav OK, %.1fs' % (len(samples)/SR))
 
-# ---------------- 2. 图标 PNG（纯 Python PNG writer） ----------------
-def write_png(path, w, h, get_rgba):
+# ---------------- 2. 图标：超采样渲染 iOS 风格时钟 ----------------
+# 设计：深空灰渐变 squircle + 白色表盘 + 精细刻度 + 时/分针 + 红秒针
+def squircle_sdf(nx, ny):
+    """iOS 连续曲率圆角（superellipse n=5），nx/ny ∈ [-1,1]，返回 <0 在内部"""
+    n = 5.0
+    return abs(nx)**n + abs(ny)**n - 1.0
+
+def clamp01(v):
+    return 0.0 if v < 0 else (1.0 if v > 1 else v)
+
+def mix(c1, c2, t):
+    return tuple(c1[i] + (c2[i]-c1[i])*t for i in range(3))
+
+def pixel_color(nx, ny):
+    """nx, ny ∈ [-1,1]，返回 (r,g,b,a) 0~1 浮点"""
+    d = squircle_sdf(nx, ny)
+    # 抗锯齿边缘宽度
+    edge = 0.008
+    alpha = clamp01(0.5 - d/edge)
+    if alpha <= 0:
+        return (0, 0, 0, 0)
+    # 背景：深空灰对角渐变
+    t = clamp01((nx + ny + 2) / 4)
+    bg = mix((0x3a, 0x3c, 0x40), (0x16, 0x17, 0x19), t)
+    # 表盘：略偏上的白圆，带立体感
+    cx, cy = 0.0, 0.02
+    face_r = 0.72
+    dist = math.hypot(nx-cx, ny-cy)
+    if dist <= face_r:
+        fr = clamp01(face_r - dist)
+        face = mix((0xff, 0xff, 0xff), (0xea, 0xeb, 0xef), clamp01(dist/face_r))
+        a = clamp01(fr/0.012)  # 表盘边缘抗锯齿
+        col = mix(bg, face, a)
+    else:
+        col = bg
+        # 表盘外圈金属环
+        if abs(dist - face_r) < 0.035:
+            ring = mix((0xc8, 0xcc, 0xd4), (0x8e, 0x93, 0x9c), t)
+            aa = clamp01(1 - abs(dist - face_r)/0.035)
+            col = mix(bg, ring, aa*0.9*alpha)
+    if dist <= face_r:
+        # 刻度：12 主刻度（粗）+ 60 次刻度（细）
+        ang = math.atan2(nx-cx, ny-cy)  # 从 12 点方向顺时针
+        deg = math.degrees(ang) % 360
+        minute_idx = round(deg / 6) % 60
+        tick_r1, tick_r2 = face_r*0.86, face_r*0.93
+        if minute_idx % 5 == 0:
+            if tick_r1*0.99 <= dist <= tick_r2 and abs(deg - minute_idx*6) < 2.4:
+                col = mix(col, (0x2c, 0x2c, 0x2e), 0.85)
+        else:
+            if face_r*0.895 <= dist <= tick_r2 and abs(deg - minute_idx*6) < 1.0:
+                col = mix(col, (0x9a, 0x9e, 0xa6), 0.8)
+        # 时针（10:09:30 经典表位）
+        def hand(px, py, angle_deg, length, width, color):
+            """点到从中心出发的线段的距离着色"""
+            rad = math.radians(angle_deg)
+            hx, hy = cx + math.sin(rad)*length, cy - math.cos(rad)*length
+            # 点到线段 (cx,cy)-(hx,hy) 距离
+            dx, dy = hx-px, hy-py
+            L2 = dx*dx + dy*dy
+            tt = 0 if L2 == 0 else max(0, min(1, ((px-cx)*dx + (py-cy)*dy)/L2))
+            dseg = math.hypot(px - (cx+tt*dx), py - (cy+tt*dy))
+            return clamp01(1 - dseg/width)
+        hour_a = (10 + 9/60) * 30.0     # 304.5°
+        min_a  = 9 * 6.0                # 54°
+        sec_a  = 30 * 6.0               # 180°
+        hh = hand(nx, ny, hour_a, face_r*0.52, face_r*0.055, None)
+        if hh:
+            col = mix(col, (0x1d, 0x1d, 0x1f), hh)
+        mh = hand(nx, ny, min_a, face_r*0.74, face_r*0.04, None)
+        if mh:
+            col = mix(col, (0x1d, 0x1d, 0x1f), mh)
+        sh = hand(nx, ny, sec_a, face_r*0.80, face_r*0.016, None)
+        if sh:
+            col = mix(col, (0xff, 0x3b, 0x30), sh)
+        # 中心圆点
+        cd = math.hypot(nx-cx, ny-cy)
+        if cd < face_r*0.055:
+            col = mix(col, (0xff, 0x3b, 0x30), clamp01((face_r*0.055 - cd)/0.01))
+    return (col[0], col[1], col[2], alpha)
+
+def render_icon(size_out, ss=3):
+    """size_out 输出尺寸，ss 超采样倍数"""
+    hi = size_out * ss
+    acc = array('d', [0.0]) * (size_out * size_out * 4)
+    acc = array('d', [0.0] * (size_out * size_out * 4))
+    inv = 1.0 / (ss*ss)
+    for y in range(hi):
+        ny = (y + 0.5) / hi * 2 - 1
+        bucket_y = y // ss
+        for x in range(hi):
+            nx = (x + 0.5) / hi * 2 - 1
+            r, g, b, a = pixel_color(nx, ny)
+            bi = (bucket_y * size_out + x // ss) * 4
+            acc[bi] += r / 255.0; acc[bi+1] += g / 255.0; acc[bi+2] += b / 255.0; acc[bi+3] += a
+    rows = []
+    for y in range(size_out):
+        row = b'\x00'
+        for x in range(size_out):
+            bi = (y * size_out + x) * 4
+            row += bytes((
+                int(clamp01(acc[bi]*inv) * 255 + 0.5),
+                int(clamp01(acc[bi+1]*inv) * 255 + 0.5),
+                int(clamp01(acc[bi+2]*inv) * 255 + 0.5),
+                int(clamp01(acc[bi+3]*inv) * 255 + 0.5),
+            ))
+        rows.append(row)
+    return b''.join(rows)
+
+def write_png(path, w, h, raw):
     def chunk(tag, data):
         c = struct.pack('>I', len(data)) + tag + data
         return c + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
-    raw = b''
-    for y in range(h):
-        row = b'\x00'
-        for x in range(w):
-            row += bytes(get_rgba(x, y))
-        raw += row
     png = (b'\x89PNG\r\n\x1a\n'
            + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0))
            + chunk(b'IDAT', zlib.compress(raw, 9))
@@ -62,77 +162,15 @@ def write_png(path, w, h, get_rgba):
         f.write(png)
     print(os.path.basename(path), 'OK', len(png), 'bytes')
 
-def seg_dist(px, py, x1, y1, x2, y2):
-    """点到线段距离"""
-    dx, dy = x2-x1, y2-y1
-    L2 = dx*dx + dy*dy
-    if L2 == 0:
-        return math.hypot(px-x1, py-y1)
-    t = max(0, min(1, ((px-x1)*dx + (py-y1)*dy) / L2))
-    return math.hypot(px - (x1+t*dx), py - (y1+t*dy))
+icon512_raw = render_icon(512, ss=3)
+write_png(os.path.join(ROOT, 'build', 'appicon.png'), 512, 512, icon512_raw)
+tray_raw = render_icon(64, ss=3)
+write_png(os.path.join(ROOT, 'assets', 'tray.png'), 64, 64, tray_raw)
 
-def rounded_alpha(x, y, size, r):
-    """圆角矩形内部判断，带 1px 抗锯齿"""
-    if x < 0 or y < 0 or x >= size or y >= size:
-        return 0.0
-    cx = min(max(x, r), size-1-r)
-    cy = min(max(y, r), size-1-r)
-    d = math.hypot(x-cx, y-cy)
-    if d <= r - 1: return 1.0
-    if d >= r + 1: return 0.0
-    return (r + 1 - d) / 2
-
-def icon_pixel(x, y, S):
-    """S=画布边长；朱砂红圆角方块 + 白色时钟"""
-    r = int(S * 0.22)
-    base = rounded_alpha(x, y, S, r)
-    if base <= 0:
-        return (0, 0, 0, 0)
-    # 背景微渐变（左上亮）
-    g = 1 - 0.12 * ((x + y) / (2*S))
-    bg = (int(166*g), int(63*g), int(54*g), int(255*base))
-    cx = cy = S/2
-    R = S * 0.30          # 表盘外半径
-    ring_w = S * 0.045
-    d = math.hypot(x-cx, y-cy)
-    # 表盘白环
-    if abs(d - R) <= ring_w/2 + 0.5:
-        a = min(1.0, (ring_w/2 + 0.5 - abs(d - R)))
-        return blend(bg, (255, 248, 239), a*base)
-    # 刻度：12/3/6/9 四个点
-    for ang in (90, 180, 270, 0):
-        ax = cx + (R - ring_w*2.2) * math.cos(math.radians(ang))
-        ay = cy - (R - ring_w*2.2) * math.sin(math.radians(ang))
-        if math.hypot(x-ax, y-ay) <= S*0.018:
-            return blend(bg, (255, 248, 239), base)
-    # 指针：时针向上（10:08 风格偏左），分针指向右上
-    hour = seg_dist(x, y, cx, cy, cx - S*0.02, cy - S*0.13) <= S*0.035
-    minute = seg_dist(x, y, cx, cy, cx + S*0.155, cy - S*0.155) <= S*0.028
-    # 中心圆点
-    center = d <= S*0.045
-    if hour or minute or center:
-        return blend(bg, (255, 248, 239), base)
-    return bg
-
-def blend(bg, fg, a):
-    if a <= 0: return bg
-    a = min(1.0, a)
-    return (int(bg[0]*(1-a)+fg[0]*a), int(bg[1]*(1-a)+fg[1]*a),
-            int(bg[2]*(1-a)+fg[2]*a), bg[3])
-
-def make_icon(size):
-    return lambda x, y: icon_pixel(x, y, size)
-
-icon512 = os.path.join(ROOT, 'build', 'appicon.png')
-write_png(icon512, 512, 512, make_icon(512))
-write_png(os.path.join(ROOT, 'assets', 'tray.png'), 64, 64, make_icon(64))
-
-# ---------------- 3. ICO：把 512 的 PNG 包成多尺寸 ICO ----------------
-with open(icon512, 'rb') as f:
-    png_bytes = f.read()
-ico = struct.pack('<HHH', 0, 1, 1)  # ICONDIR, 1 张图
-ico += struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(png_bytes), 22)  # 256 用 0 表示
-ico += png_bytes
+# ICO：PNG-in-ICO
+ico = struct.pack('<HHH', 0, 1, 1)
+ico += struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(icon512_raw), 22)
+ico += icon512_raw
 with open(os.path.join(ROOT, 'build', 'windows', 'icon.ico'), 'wb') as f:
     f.write(ico)
 print('icon.ico OK')

@@ -24,6 +24,7 @@ type Alarm struct {
 
 // Settings 应用设置
 type Settings struct {
+	Theme     string  `json:"theme"` // light / dark / vermilion / mint
 	MusicPath string  `json:"musicPath"`
 	Volume    float64 `json:"volume"`
 }

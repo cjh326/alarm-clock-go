@@ -210,6 +210,21 @@ func (a *App) TestAlert() {
 	a.SpawnAlert(Alarm{ID: "test-" + time.Now().Format("150405.000000000"), Title: "测试提醒", Note: "这是一条测试提醒，点击关闭即可。"})
 }
 
+// GetAutoStart 查询开机启动状态
+func (a *App) GetAutoStart() bool {
+	return isAutoStart()
+}
+
+// SetAutoStart 设置/取消开机启动
+func (a *App) SetAutoStart(enable bool) error {
+	return setAutoStart(enable)
+}
+
+// QuitApp 真正退出程序（右上角叉只是最小化到托盘）
+func (a *App) QuitApp() {
+	runtime.Quit(a.ctx)
+}
+
 // ---------- 弹框进程 ----------
 
 // SpawnAlert 启动独立的全屏提醒进程
