@@ -17,7 +17,14 @@
         </div>
       </div>
       <div class="header-actions">
-        <button class="icon-btn" title="设置" @click="openSettings">
+        <button class="icon-btn no-drag" title="最小化到托盘" @click="WindowMinimise()">
+          <!-- 最小化 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button class="icon-btn no-drag" title="设置" @click="openSettings">
           <!-- 齿轮 SVG -->
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
@@ -234,8 +241,8 @@
           <el-switch :model-value="autoStart" @change="toggleAutoStart" />
         </div>
         <div class="row-card">
-          <span class="row-label">关闭窗口时最小化到托盘</span>
-          <span class="row-note">点右上角 ✕ 只会隐藏窗口</span>
+          <span class="row-label">窗口行为</span>
+          <span class="row-note">无系统标题栏；拖动顶部空白可移动窗口，按钮区旁的「—」为最小化，仅头部红色 ⏻ 才真正退出</span>
         </div>
       </div>
 
@@ -286,7 +293,7 @@ import {
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, TestAlert,
   GetAutoStart, SetAutoStart, QuitApp,
 } from '../wailsjs/go/main/App'
-import { EventsOn } from '../wailsjs/runtime/runtime'
+import { EventsOn, WindowMinimise } from '../wailsjs/runtime/runtime'
 
 const weekdayOptions = [
   { value: 1, label: '一' }, { value: 2, label: '二' }, { value: 3, label: '三' },
@@ -594,6 +601,7 @@ async function confirmQuit() {
   padding: 14px 24px;
   background: var(--panel);
   backdrop-filter: blur(24px);
+  --wails-draggable: drag;
   -webkit-backdrop-filter: blur(24px);
   border-bottom: 1px solid var(--border);
 }
@@ -611,7 +619,7 @@ async function confirmQuit() {
 .brand-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: var(--ink); }
 .brand-sub { font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
 
-.header-actions { display: flex; align-items: center; gap: 10px; }
+.header-actions { display: flex; align-items: center; gap: 10px; --wails-draggable: no-drag; }
 .icon-btn {
   width: 38px; height: 38px;
   border: none; border-radius: 50%;

@@ -44,6 +44,7 @@ func main() {
 		Height:           720,
 		MinWidth:         900,
 		MinHeight:        620,
+		Frameless:        true,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 247, G: 244, B: 237, A: 255},
 		OnStartup:        app.startup,
