@@ -105,7 +105,17 @@
     <el-dialog v-model="editorVisible" :title="form.id ? '编辑闹钟' : '新建闹钟'" width="480px" destroy-on-close>
       <el-form :model="form" label-width="72px" label-position="left">
         <el-form-item label="时间" required>
-          <el-time-picker v-model="form.timeDate" format="HH:mm" placeholder="选择时间" style="width: 100%" />
+          <div class="time-multi">
+            <el-time-picker v-model="form.timeDate" format="HH:mm" placeholder="选择时间" style="flex: 1" />
+            <button v-if="!form.id" class="pill-btn ghost" @click="addTimeToBatch">＋ 加入列表</button>
+          </div>
+          <div v-if="form.timeList.length" class="time-chips">
+            <span v-for="(t, i) in form.timeList" :key="t" class="chip">
+              {{ t }}<a class="chip-x" @click="form.timeList.splice(i, 1)">×</a>
+            </span>
+            <a class="chip-clear" @click="form.timeList = []">清空</a>
+            <span class="chip-hint">保存时将创建 {{ form.timeList.length }} 个闹钟</span>
+          </div>
         </el-form-item>
         <el-form-item label="标题">
           <el-input v-model="form.title" placeholder="如：午休结束" maxlength="30" />
@@ -306,6 +316,7 @@ const enabledCount = computed(() => alarms.value.filter(a => a.enabled).length)
 const form = reactive({
   id: '', title: '', note: '', repeat: 'once', enabled: true,
   timeDate: new Date(2020, 0, 1, 8, 0), dateDate: '', weekdays: [1, 2, 3, 4, 5],
+  timeList: [],  // 新建时可攒多个时间点，保存时批量创建
 })
 
 const gen = reactive({
@@ -396,6 +407,7 @@ function clearSelection() {
 }
 
 function openEditor(row) {
+  form.timeList = []
   if (row) {
     form.id = row.id
     form.title = row.title
@@ -419,22 +431,36 @@ function openEditor(row) {
   editorVisible.value = true
 }
 
+function addTimeToBatch() {
+  if (!form.timeDate) { ElMessage.warning('请先选择时间'); return }
+  const t = fmtHM(form.timeDate)
+  if (form.timeList.includes(t)) { ElMessage.info(t + ' 已在列表里'); return }
+  form.timeList.push(t)
+  form.timeList.sort()
+}
+
 async function saveEditor() {
   if (!form.timeDate) { ElMessage.warning('请选择时间'); return }
   if (form.repeat === 'once' && !form.dateDate) { ElMessage.warning('请选择日期'); return }
   if (form.repeat === 'weekly' && !form.weekdays.length) { ElMessage.warning('请选择星期'); return }
-  await SaveAlarm({
-    id: form.id,
-    title: form.title,
-    note: form.note,
-    repeat: form.repeat,
-    enabled: form.enabled,
-    date: form.repeat === 'once' ? form.dateDate : '',
-    time: fmtHM(form.timeDate),
-    weekdays: form.repeat === 'weekly' ? [...form.weekdays] : [],
-  })
+  // 编辑模式或未攒列表 → 单个；新建且攒了多个 → 批量创建
+  const times = (!form.id && form.timeList.length > 1) ? [...form.timeList] : [fmtHM(form.timeDate)]
+  let n = 0
+  for (const t of times) {
+    await SaveAlarm({
+      id: times.length === 1 ? form.id : '',
+      title: (form.title || '').replace('{time}', t).replace('{date}', form.dateDate || ''),
+      note: form.note,
+      repeat: form.repeat,
+      enabled: form.enabled,
+      date: form.repeat === 'once' ? form.dateDate : '',
+      time: t,
+      weekdays: form.repeat === 'weekly' ? [...form.weekdays] : [],
+    })
+    n++
+  }
   editorVisible.value = false
-  ElMessage.success('已保存')
+  ElMessage.success(n > 1 ? `已创建 ${n} 个闹钟` : '已保存')
   refresh()
 }
 
@@ -704,6 +730,25 @@ async function confirmQuit() {
 .vol-text { margin-left: 10px; color: var(--ink-2); font-size: var(--fs-sm); width: 40px; }
 
 .gen-preview { text-align: right; color: var(--ink-2); font-size: var(--fs-sm); padding: 4px 8px; }
+.time-multi { display: flex; align-items: center; gap: 8px; width: 100%; }
+.time-chips {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 10px; width: 100%;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chip-x { cursor: pointer; color: var(--ink-2); font-size: 13px; line-height: 1; }
+.chip-x:hover { color: var(--danger); }
+.chip-clear { cursor: pointer; color: var(--danger); font-size: var(--fs-xs); }
+.chip-hint { color: var(--ink-2); font-size: var(--fs-xs); margin-left: auto; }
 .range-row { display: flex; align-items: center; }
 .range-sep { margin: 0 8px; color: var(--ink-2); }
 .range-label { margin-right: 8px; color: var(--ink-2); }
