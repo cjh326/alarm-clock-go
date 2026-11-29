@@ -39,10 +39,39 @@ type Store struct {
 }
 
 func dataDir() string {
+	// 数据统一放用户配置目录：exe 复制到哪都干干净净，不留 data 文件夹
+	if cfg, err := os.UserConfigDir(); err == nil {
+		d := filepath.Join(cfg, "定时闹钟GO", "data")
+		migrateLegacyData(d)
+		return d
+	}
+	// 兜底：拿不到配置目录时才退回 exe 旁边
 	if exe, err := os.Executable(); err == nil {
 		return filepath.Join(filepath.Dir(exe), "data")
 	}
 	return "data"
+}
+
+// migrateLegacyData 旧版数据存在 exe 旁的 data/ 里，首次运行自动拷贝到新目录（只拷不删，旧的保留）
+func migrateLegacyData(newDir string) {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	oldDir := filepath.Join(filepath.Dir(exe), "data")
+	if oldDir == newDir {
+		return
+	}
+	os.MkdirAll(newDir, 0755)
+	for _, f := range []string{"alarms.json", "settings.json"} {
+		dst := filepath.Join(newDir, f)
+		if _, err := os.Stat(dst); err == nil {
+			continue // 新目录已有，不覆盖
+		}
+		if b, err := os.ReadFile(filepath.Join(oldDir, f)); err == nil {
+			_ = os.WriteFile(dst, b, 0644)
+		}
+	}
 }
 
 func NewStore() (*Store, error) {
