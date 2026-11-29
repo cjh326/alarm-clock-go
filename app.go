@@ -211,9 +211,9 @@ func (a *App) PreviewMusic(path string) {
 	_ = startPreviewMusic(path, st.Volume)
 }
 
-// StopPreview 停止试听
+// StopPreview 停止试听（speaker.Clear 瞬间静音，不会阻塞）
 func (a *App) StopPreview() {
-	stopAlertMusic()
+	stopPreviewMusic()
 }
 
 // TestAlert 立即弹一个测试提醒

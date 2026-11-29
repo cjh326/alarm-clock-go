@@ -364,21 +364,25 @@ const filteredAlarms = computed(() => {
 })
 
 // 铃声试听（设置与编辑弹窗共用一个播放状态）
+// 状态用乐观更新：点击立即翻转，即使后端调用挂起也不会卡死按钮
 const previewing = ref(false)
 async function togglePreview(path) {
   if (previewing.value) {
-    await StopPreview()
     previewing.value = false
+    try { await StopPreview() } catch (e) { /* 忽略，下次点击可重试 */ }
     return
   }
-  await PreviewMusic(path || '')
   previewing.value = true
-}
-async function stopPreviewIfPlaying() {
-  if (previewing.value) {
-    await StopPreview()
+  try {
+    await PreviewMusic(path || '')
+  } catch (e) {
     previewing.value = false
   }
+}
+async function stopPreviewIfPlaying() {
+  if (!previewing.value) return
+  previewing.value = false
+  try { await StopPreview() } catch (e) { /* 忽略 */ }
 }
 
 const form = reactive({
