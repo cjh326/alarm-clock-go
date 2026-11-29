@@ -41,114 +41,113 @@ with wave.open(os.path.join(ROOT, 'assets', 'default_alarm.wav'), 'wb') as w:
     w.writeframes(frames)
 print('default_alarm.wav OK, %.1fs' % (len(samples)/SR))
 
-# ---------------- 2. 图标：超采样渲染 iOS 风格时钟 ----------------
-# 设计：深空灰渐变 squircle + 白色表盘 + 精细刻度 + 时/分针 + 红秒针
-def squircle_sdf(nx, ny):
-    """iOS 连续曲率圆角（superellipse n=5），nx/ny ∈ [-1,1]，返回 <0 在内部"""
-    n = 5.0
-    return abs(nx)**n + abs(ny)**n - 1.0
+# ---------------- 2. 图标：加载用户提供的 icon_source.png，缩放产出全套尺寸 ----------------
+def read_png_rgba(path):
+    """解析 8-bit RGBA PNG，返回 (w, h, rows)，rows 为每行 RGBA 像素字节"""
+    data = open(path, 'rb').read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', '不是 PNG 文件'
+    i, idat = 8, b''
+    w = h = None
+    while i < len(data):
+        ln = struct.unpack('>I', data[i:i+4])[0]
+        tag = data[i+4:i+8]
+        if tag == b'IHDR':
+            w, h, depth, ctype, _, _, interlace = struct.unpack('>IIBBBBB', data[i+8:i+21])
+        elif tag == b'IDAT':
+            idat += data[i+8:i+8+ln]
+        elif tag == b'IEND':
+            break
+        i += 12 + ln
+    assert depth == 8 and ctype == 6 and interlace == 0, \
+        f'不支持的 PNG 格式: depth={depth} ctype={ctype} interlace={interlace}'
+    raw = zlib.decompress(idat)
+    stride = w * 4
+    rows, prev, pos = [], bytearray(stride), 0
+    for _ in range(h):
+        ft = raw[pos]; pos += 1
+        line = bytearray(raw[pos:pos+stride]); pos += stride
+        if ft == 1:      # Sub
+            for x in range(4, stride): line[x] = (line[x] + line[x-4]) & 255
+        elif ft == 2:    # Up
+            for x in range(stride): line[x] = (line[x] + prev[x]) & 255
+        elif ft == 3:    # Average
+            for x in range(stride):
+                a = line[x-4] if x >= 4 else 0
+                line[x] = (line[x] + ((a + prev[x]) >> 1)) & 255
+        elif ft == 4:    # Paeth
+            for x in range(stride):
+                a = line[x-4] if x >= 4 else 0
+                b = prev[x]
+                c = prev[x-4] if x >= 4 else 0
+                p = a + b - c
+                pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[x] = (line[x] + pr) & 255
+        rows.append(bytes(line))
+        prev = line
+    return w, h, rows
 
-def clamp01(v):
-    return 0.0 if v < 0 else (1.0 if v > 1 else v)
+def resize_bilinear(rows, sw, sh, dw, dh):
+    """放大用双线性插值"""
+    out = []
+    for dy in range(dh):
+        fy = (dy + 0.5) * sh / dh - 0.5
+        y0 = max(0, min(sh - 1, int(math.floor(fy))))
+        y1 = min(sh - 1, y0 + 1)
+        wy = max(0.0, min(1.0, fy - y0))
+        r0, r1 = rows[y0], rows[y1]
+        line = bytearray()
+        for dx in range(dw):
+            fx = (dx + 0.5) * sw / dw - 0.5
+            x0 = max(0, min(sw - 1, int(math.floor(fx))))
+            x1 = min(sw - 1, x0 + 1)
+            wx = max(0.0, min(1.0, fx - x0))
+            for k in range(4):
+                v = (r0[x0*4+k] * (1-wx) * (1-wy) + r1[x0*4+k] * wx * (1-wy)
+                     + r0[x1*4+k] * (1-wx) * wy + r1[x1*4+k] * wx * wy)
+                line.append(int(v + 0.5))
+        out.append(bytes(line))
+    return out
 
-def mix(c1, c2, t):
-    return tuple(c1[i] + (c2[i]-c1[i])*t for i in range(3))
+def resize_box(rows, sw, sh, dw, dh):
+    """缩小用区域平均（盒式滤波，缩到 16px 也不糊）"""
+    out = []
+    sx, sy = sw / dw, sh / dh
+    for dy in range(dh):
+        fy0, fy1 = dy * sy, (dy + 1) * sy
+        y0, y1 = int(fy0), min(sh, max(int(fy0) + 1, int(math.ceil(fy1))))
+        acc = [0.0] * (dw * 4)  # 浮点累加，避免溢出
+        for sy_ in range(y0, y1):
+            wy = min(sy_ + 1, fy1) - max(sy_, fy0)
+            if wy <= 0:
+                continue
+            src = rows[sy_]
+            for dx in range(dw):
+                fx0, fx1 = dx * sx, (dx + 1) * sx
+                x0, x1 = int(fx0), min(sw, max(int(fx0) + 1, int(math.ceil(fx1))))
+                for sx_ in range(x0, x1):
+                    wgt = wy * (min(sx_ + 1, fx1) - max(sx_, fx0))
+                    if wgt <= 0:
+                        continue
+                    base = dx * 4
+                    sb = sx_ * 4
+                    for k in range(4):
+                        acc[base+k] += src[sb+k] * wgt
+        # 归一化：按每个像素的实际面积占比
+        norm = sx * sy
+        line = bytearray(dw * 4)
+        for x in range(dw * 4):
+            line[x] = min(255, int(acc[x] / norm + 0.5))
+        out.append(bytes(line))
+    return out
 
-def pixel_color(nx, ny):
-    """nx, ny ∈ [-1,1]，返回 (r,g,b,a) 0~1 浮点"""
-    d = squircle_sdf(nx, ny)
-    # 抗锯齿边缘宽度
-    edge = 0.008
-    alpha = clamp01(0.5 - d/edge)
-    if alpha <= 0:
-        return (0, 0, 0, 0)
-    # 背景：深空灰对角渐变
-    t = clamp01((nx + ny + 2) / 4)
-    bg = mix((0x3a, 0x3c, 0x40), (0x16, 0x17, 0x19), t)
-    # 表盘：略偏上的白圆，带立体感
-    cx, cy = 0.0, 0.02
-    face_r = 0.72
-    dist = math.hypot(nx-cx, ny-cy)
-    if dist <= face_r:
-        fr = clamp01(face_r - dist)
-        face = mix((0xff, 0xff, 0xff), (0xea, 0xeb, 0xef), clamp01(dist/face_r))
-        a = clamp01(fr/0.012)  # 表盘边缘抗锯齿
-        col = mix(bg, face, a)
-    else:
-        col = bg
-        # 表盘外圈金属环
-        if abs(dist - face_r) < 0.035:
-            ring = mix((0xc8, 0xcc, 0xd4), (0x8e, 0x93, 0x9c), t)
-            aa = clamp01(1 - abs(dist - face_r)/0.035)
-            col = mix(bg, ring, aa*0.9*alpha)
-    if dist <= face_r:
-        # 刻度：12 主刻度（粗）+ 60 次刻度（细）
-        ang = math.atan2(nx-cx, ny-cy)  # 从 12 点方向顺时针
-        deg = math.degrees(ang) % 360
-        minute_idx = round(deg / 6) % 60
-        tick_r1, tick_r2 = face_r*0.86, face_r*0.93
-        if minute_idx % 5 == 0:
-            if tick_r1*0.99 <= dist <= tick_r2 and abs(deg - minute_idx*6) < 2.4:
-                col = mix(col, (0x2c, 0x2c, 0x2e), 0.85)
-        else:
-            if face_r*0.895 <= dist <= tick_r2 and abs(deg - minute_idx*6) < 1.0:
-                col = mix(col, (0x9a, 0x9e, 0xa6), 0.8)
-        # 时针（10:09:30 经典表位）
-        def hand(px, py, angle_deg, length, width, color):
-            """点到从中心出发的线段的距离着色"""
-            rad = math.radians(angle_deg)
-            hx, hy = cx + math.sin(rad)*length, cy - math.cos(rad)*length
-            # 点到线段 (cx,cy)-(hx,hy) 距离
-            dx, dy = hx-px, hy-py
-            L2 = dx*dx + dy*dy
-            tt = 0 if L2 == 0 else max(0, min(1, ((px-cx)*dx + (py-cy)*dy)/L2))
-            dseg = math.hypot(px - (cx+tt*dx), py - (cy+tt*dy))
-            return clamp01(1 - dseg/width)
-        hour_a = (10 + 9/60) * 30.0     # 304.5°
-        min_a  = 9 * 6.0                # 54°
-        sec_a  = 30 * 6.0               # 180°
-        hh = hand(nx, ny, hour_a, face_r*0.52, face_r*0.055, None)
-        if hh:
-            col = mix(col, (0x1d, 0x1d, 0x1f), hh)
-        mh = hand(nx, ny, min_a, face_r*0.74, face_r*0.04, None)
-        if mh:
-            col = mix(col, (0x1d, 0x1d, 0x1f), mh)
-        sh = hand(nx, ny, sec_a, face_r*0.80, face_r*0.016, None)
-        if sh:
-            col = mix(col, (0xff, 0x3b, 0x30), sh)
-        # 中心圆点
-        cd = math.hypot(nx-cx, ny-cy)
-        if cd < face_r*0.055:
-            col = mix(col, (0xff, 0x3b, 0x30), clamp01((face_r*0.055 - cd)/0.01))
-    return (col[0], col[1], col[2], alpha)
+def raw_scanlines(rows):
+    """RGBA 行列表 → 带过滤头的扫描线流（write_png/make_dib 的输入格式）"""
+    return b''.join(b'\x00' + r for r in rows)
 
-def render_icon(size_out, ss=3):
-    """size_out 输出尺寸，ss 超采样倍数"""
-    hi = size_out * ss
-    acc = array('d', [0.0]) * (size_out * size_out * 4)
-    acc = array('d', [0.0] * (size_out * size_out * 4))
-    inv = 1.0 / (ss*ss)
-    for y in range(hi):
-        ny = (y + 0.5) / hi * 2 - 1
-        bucket_y = y // ss
-        for x in range(hi):
-            nx = (x + 0.5) / hi * 2 - 1
-            r, g, b, a = pixel_color(nx, ny)
-            bi = (bucket_y * size_out + x // ss) * 4
-            acc[bi] += r / 255.0; acc[bi+1] += g / 255.0; acc[bi+2] += b / 255.0; acc[bi+3] += a
-    rows = []
-    for y in range(size_out):
-        row = b'\x00'
-        for x in range(size_out):
-            bi = (y * size_out + x) * 4
-            row += bytes((
-                int(clamp01(acc[bi]*inv) * 255 + 0.5),
-                int(clamp01(acc[bi+1]*inv) * 255 + 0.5),
-                int(clamp01(acc[bi+2]*inv) * 255 + 0.5),
-                int(clamp01(acc[bi+3]*inv) * 255 + 0.5),
-            ))
-        rows.append(row)
-    return b''.join(rows)
+SRC = os.path.join(ROOT, 'assets', 'icon_source.png')
+src_w, src_h, src_rows = read_png_rgba(SRC)
+print('icon_source.png', src_w, 'x', src_h)
 
 def write_png(path, w, h, raw):
     def chunk(tag, data):
@@ -162,10 +161,17 @@ def write_png(path, w, h, raw):
         f.write(png)
     print(os.path.basename(path), 'OK', len(png), 'bytes')
 
-icon512_raw = render_icon(512, ss=3)
+def icon_raw(size):
+    """生成 size x size 的图标扫描线数据（放大双线性，缩小区域平均）"""
+    if size > src_w:
+        rows = resize_bilinear(src_rows, src_w, src_h, size, size)
+    else:
+        rows = resize_box(src_rows, src_w, src_h, size, size)
+    return raw_scanlines(rows)
+
+icon512_raw = icon_raw(512)
 write_png(os.path.join(ROOT, 'build', 'appicon.png'), 512, 512, icon512_raw)
-tray_raw = render_icon(64, ss=3)
-write_png(os.path.join(ROOT, 'assets', 'tray.png'), 64, 64, tray_raw)
+write_png(os.path.join(ROOT, 'assets', 'tray.png'), 64, 64, icon_raw(64))
 
 # ---------------- 3. 多尺寸 ICO（16/24/32/48/64/128/256 各自清晰） ----------------
 def raw_rows(raw, w):
@@ -214,7 +220,7 @@ def make_png(w, h, raw):
             + chunk(b'IDAT', zlib.compress(raw, 9))
             + chunk(b'IEND', b''))
 
-# 大尺寸用降采样链，24/48 直接高倍率渲染保证清晰
+# 大尺寸用降采样链，24/48 单独高倍率渲染
 chain = [(512, icon512_raw)]
 cur = 512
 for target in (256, 128, 64, 32, 16):
@@ -222,7 +228,7 @@ for target in (256, 128, 64, 32, 16):
     cur = target
 images = dict(chain)
 for size in (24, 48):
-    images[size] = render_icon(size, ss=6)
+    images[size] = icon_raw(size)
 
 order = [16, 24, 32, 48, 64, 128, 256]
 ico = struct.pack('<HHH', 0, 1, len(order))
