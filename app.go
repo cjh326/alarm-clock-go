@@ -284,15 +284,19 @@ func (a *App) SpawnAlert(alarm Alarm) {
 		}
 		st := a.store.GetSettings()
 		volume := fmt.Sprintf("%.2f", st.Volume)
-		// 铃声优先级：闹钟独立铃声 > 全局设置 > 内置默认音
+		// 铃声优先级：闹钟独立铃声 > 全局设置 > 内置默认音（builtin: 协议值直接透传）
 		music := st.MusicPath
 		if alarm.MusicPath != "" {
-			if _, err := os.Stat(alarm.MusicPath); err == nil {
+			if strings.HasPrefix(alarm.MusicPath, "builtin:") {
+				music = alarm.MusicPath
+			} else if _, err := os.Stat(alarm.MusicPath); err == nil {
 				music = alarm.MusicPath
 			}
 		}
-		if _, err := os.Stat(music); err != nil {
-			music = "" // 文件不存在则用内置默认音
+		if !strings.HasPrefix(music, "builtin:") {
+			if _, err := os.Stat(music); err != nil {
+				music = "" // 文件不存在则用内置默认音
+			}
 		}
 		cmd := exec.Command(exe, "--alert",
 			"--id="+alarm.ID,

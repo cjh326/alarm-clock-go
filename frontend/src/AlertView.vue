@@ -31,6 +31,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 const ctl = () => window.go.main.AlertController
 const Info = () => ctl().Info()
 const Quit = () => ctl().Quit()
+const Ready = () => ctl().Ready()
 
 const info = ref({ title: '闹钟提醒', note: '', theme: '' })
 const clock = ref('')
@@ -52,6 +53,10 @@ onMounted(async () => {
   document.documentElement.dataset.theme = info.value.theme || 'light'
   tick()
   timer = setInterval(tick, 1000)
+  // 内容就绪信号：改窗口标题供外部工具测量渲染耗时（不影响无边框 UI 显示）
+  document.title = 'ALERT_READY'
+  // 通知 Go 侧起播铃声（白板期保持安静，内容与声音同步出现）
+  try { Ready() } catch (e) { /* 起播由 Go 侧超时兜底 */ }
 })
 onUnmounted(() => clearInterval(timer))
 
@@ -73,23 +78,21 @@ function quit() {
   position: relative;
 }
 
-/* 主题色柔光光晕 */
+/* 主题色柔光光晕：径向渐变 + 小面积（大 GPU 层会拖慢首帧，白板期变长） */
 .glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.55;
   pointer-events: none;
 }
 .glow-a {
-  width: 640px; height: 640px;
-  top: -180px; left: -140px;
-  background: var(--accent-soft, rgba(0, 122, 255, 0.12));
+  width: 520px; height: 520px;
+  top: -180px; left: -120px;
+  background: radial-gradient(circle, var(--accent-soft, rgba(0, 122, 255, 0.14)) 0%, rgba(0, 122, 255, 0) 58%);
 }
 .glow-b {
-  width: 560px; height: 560px;
-  bottom: -200px; right: -120px;
-  background: var(--accent-soft, rgba(0, 122, 255, 0.12));
+  width: 460px; height: 460px;
+  bottom: -200px; right: -100px;
+  background: radial-gradient(circle, var(--accent-soft, rgba(0, 122, 255, 0.12)) 0%, rgba(0, 122, 255, 0) 58%);
 }
 
 .alert-card {
@@ -98,12 +101,11 @@ function quit() {
   width: min(720px, 86vw);
   padding: 52px 56px 46px;
   text-align: center;
-  background: var(--panel, rgba(255, 255, 255, 0.78));
-  backdrop-filter: blur(48px) saturate(1.4);
-  -webkit-backdrop-filter: blur(48px) saturate(1.4);
+  /* 半透明纯色替代 backdrop-filter 毛玻璃（首帧 GPU 开销大，白板期拖 2 秒） */
+  background: var(--panel, rgba(255, 255, 255, 0.9));
   border: 1px solid var(--border, rgba(60, 60, 67, 0.13));
   border-radius: 44px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.13);
   animation: cardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes cardIn {

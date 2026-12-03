@@ -18,6 +18,9 @@ var assets embed.FS
 //go:embed assets/default_alarm.wav
 var defaultAlarmWAV []byte
 
+//go:embed assets/piano.wav assets/water.wav assets/bird.wav
+var builtinAudioFS embed.FS
+
 //go:embed assets/tray.png
 var trayIconPNG []byte
 

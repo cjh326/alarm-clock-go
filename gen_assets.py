@@ -41,6 +41,118 @@ with wave.open(os.path.join(ROOT, 'assets', 'default_alarm.wav'), 'wb') as w:
     w.writeframes(frames)
 print('default_alarm.wav OK, %.1fs' % (len(samples)/SR))
 
+# ---------------- 1b. 内置音色库：钢琴 / 流水 / 小鸟（纯合成，随 exe 内嵌） ----------------
+import random
+
+def write_wav_file(path, buf, gain=0.85):
+    peak = max(abs(s) for s in buf) or 1.0
+    frames = b''.join(struct.pack('<h', int(max(-1, min(1, s/peak*gain)) * 32767)) for s in buf)
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(frames)
+
+def loop_crossfade(buf, fade=0.35):
+    """尾部 fade 秒与开头交叉混合后截掉尾部，让 beep.Loop 无缝循环"""
+    n = len(buf)
+    f = int(SR * fade)
+    if f >= n // 2:
+        f = n // 4
+    out = list(buf[:n - f])
+    for i in range(f):
+        w = i / f
+        out[i] = buf[i] * w + buf[n - f + i] * (1 - w)
+    return out
+
+def synth_piano():
+    """钢琴琶音 C5-E5-G5-C6 + 低音垫，泛音列随阶数加速衰减"""
+    dur = 4.2
+    n = int(SR * dur)
+    buf = [0.0] * n
+    def add_note(freq, start, amp, decay):
+        s0 = int(SR * start)
+        ln = min(int(SR * 3.2), n - s0)
+        for t in range(ln):
+            tt = t / SR
+            atk = min(1.0, tt / 0.008)  # 8ms 快起音
+            env = math.exp(-decay * tt) * atk
+            v = (math.sin(2*math.pi*freq*tt)
+                 + 0.55 * math.sin(2*math.pi*freq*2*tt) * math.exp(-3.5*tt)
+                 + 0.28 * math.sin(2*math.pi*freq*3.01*tt) * math.exp(-5*tt)
+                 + 0.10 * math.sin(2*math.pi*freq*4.02*tt) * math.exp(-7*tt))
+            buf[s0 + t] += v * env * amp
+    for f, s in [(523.25, 0.0), (659.25, 0.35), (783.99, 0.7), (1046.50, 1.05)]:
+        add_note(f, s, 0.30, 2.4)
+    for f in (130.81, 196.00):  # C3 G3 轻垫底
+        add_note(f, 0.0, 0.10, 1.6)
+    return loop_crossfade(buf)
+
+def synth_water():
+    """低通白噪声做溪流底 + 随机短促气泡滑音，稳态噪声天然适合循环"""
+    dur = 4.5
+    n = int(SR * dur)
+    rnd = random.Random(42)
+    buf = [0.0] * n
+    lp = 0.0
+    for i in range(n):
+        t = i / SR
+        a = 0.10
+        lp += a * (rnd.uniform(-1, 1) - lp)
+        mod = 0.75 + 0.18 * math.sin(2*math.pi*0.35*t + 1.0) + 0.10 * math.sin(2*math.pi*0.9*t + 2.5)
+        buf[i] = lp * mod
+    for _ in range(36):
+        s0 = rnd.randint(0, n - int(SR*0.06) - 1)
+        f0 = rnd.uniform(300, 1000)
+        f1 = f0 * rnd.uniform(1.3, 2.2)
+        ln = int(SR * rnd.uniform(0.02, 0.05))
+        amp = rnd.uniform(0.15, 0.4) * 0.25
+        ph = 0.0
+        for j in range(ln):
+            fr = f0 + (f1 - f0) * (j / ln)
+            ph += 2 * math.pi * fr / SR
+            buf[s0 + j] += math.sin(ph) * math.sin(math.pi * j / ln) * amp
+    return loop_crossfade(buf)
+
+def synth_bird():
+    """扫频啁啾序列：短促上滑+回落，轻二次谐波，模拟枝头小鸟"""
+    dur = 3.8
+    n = int(SR * dur)
+    rnd = random.Random(7)
+    buf = [0.0] * n
+    def chirp(start, ln, f0, f1, amp):
+        s0 = int(SR * start)
+        ln = min(ln, n - s0)
+        ph = 0.0
+        for j in range(ln):
+            fr = f0 + (f1 - f0) * (j / ln)
+            ph += 2 * math.pi * fr / SR
+            tt = j / SR
+            env = math.sin(math.pi * j / ln) * min(1.0, tt / 0.005)
+            v = math.sin(ph) + 0.15 * math.sin(2 * ph)
+            buf[s0 + j] += v * env * amp
+    pos = 0.15
+    # 模式：两短啾、一记颤音、长啾收尾，循环自然衔接
+    while pos < dur - 1.0:
+        rep = rnd.choice([2, 2, 3])
+        for k in range(rep):
+            ln = int(SR * rnd.uniform(0.07, 0.11))
+            chirp(pos, ln, rnd.uniform(2100, 2500), rnd.uniform(3400, 3900), 0.55)
+            pos += 0.13
+        # 一记快速颤音（f0↔f1 往返）
+        ln = int(SR * 0.18)
+        chirp(pos, ln, 3200, 2400, 0.45)
+        chirp(pos + 0.09, int(SR*0.09), 2400, 3600, 0.4)
+        pos += 0.3 + rnd.uniform(0.35, 0.6)
+    return loop_crossfade(buf)
+
+write_wav_file(os.path.join(ROOT, 'assets', 'piano.wav'), synth_piano())
+print('piano.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'water.wav'), synth_water())
+print('water.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'bird.wav'), synth_bird())
+print('bird.wav OK')
+
 # ---------------- 2. 图标：加载用户提供的 icon_source.png，缩放产出全套尺寸 ----------------
 def read_png_rgba(path):
     """解析 8-bit RGBA PNG，返回 (w, h, rows)，rows 为每行 RGBA 像素字节"""

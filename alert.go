@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -23,8 +24,9 @@ type alertParams struct {
 
 // AlertController 暴露给提醒窗口前端的绑定
 type AlertController struct {
-	ctx    context.Context
-	params *alertParams
+	ctx        context.Context
+	params     *alertParams
+	startAudio sync.Once // 内容就绪才起播，只放行第一次 Ready
 }
 
 func (c *AlertController) onStartup(ctx context.Context) {
@@ -34,6 +36,22 @@ func (c *AlertController) onStartup(ctx context.Context) {
 		time.Sleep(500 * time.Millisecond)
 		setTopmost("ALERT_FULLSCREEN")
 	}()
+	// 兜底：前端 5 秒内没发就绪信号（渲染异常/桥失败）也强制起播，宁可白板有声
+	if c.params != nil {
+		go func() {
+			time.Sleep(5 * time.Second)
+			c.startAudio.Do(func() { initAlertAudio(c.params) })
+		}()
+	}
+}
+
+// Ready 前端内容渲染完成后回调：铃声与画面同步出现，避免"白板期先响铃"
+func (c *AlertController) Ready() {
+	if c.params != nil {
+		// 改窗口标题作为"内容就绪"外部可测信号（无边框窗口标题不显示，无 UI 影响）
+		runtime.WindowSetTitle(c.ctx, "ALERT_READY")
+		go c.startAudio.Do(func() { initAlertAudio(c.params) })
+	}
 }
 
 func (c *AlertController) Info() map[string]string {
@@ -53,7 +71,7 @@ func (c *AlertController) Quit() {
 
 func startAlertWindow(p *alertParams) {
 	ctl := &AlertController{params: p}
-	initAlertAudio(p) // 先起音乐，再开窗口
+	// 铃声不在窗口前起播：等前端 Ready()（或 5 秒兜底），避免白板期先出声
 	// 启动闪现色跟随主题（webview 绘制前的第一帧）
 	bg := map[string][3]uint8{
 		"light":     {0xF2, 0xF2, 0xF7},

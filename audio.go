@@ -2,9 +2,9 @@ package main
 
 import (
 	"bytes"
-	"io"
 	"math"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,34 +18,64 @@ import (
 
 const previewSampleRate beep.SampleRate = 44100
 
-// decodeAudio 解码音频：优先自定义文件，失败回退内置提示音
+// seekCloser 把 bytes.Reader 包装成 wav.Decode 需要的 ReadSeekCloser
+// （NopCloser 会丢 Seek，beep.Loop 循环回绕时 panic 导致弹框进程崩溃）
+type seekCloser struct{ *bytes.Reader }
+
+func (c seekCloser) Close() error { return nil }
+
+// decodeAudio 解码音频：内置音色协议（builtin:xxx）> 自定义文件 > 兜底默认音
 func decodeAudio(p *alertParams) (beep.StreamSeekCloser, beep.Format, error) {
-	if p.MusicPath != "" {
-		if f, oerr := os.Open(p.MusicPath); oerr == nil {
-			if isMP3(p.MusicPath) {
-				return mp3.Decode(f)
-			}
-			return wav.Decode(f)
+	path := p.MusicPath
+	if path == "" {
+		path = "builtin:piano" // 空值 = 默认钢琴音色
+	}
+	if name, ok := builtinToneName(path); ok {
+		if b, oerr := builtinAudioFS.ReadFile("assets/" + name + ".wav"); oerr == nil {
+			return wav.Decode(seekCloser{bytes.NewReader(b)})
 		}
+		return wav.Decode(seekCloser{bytes.NewReader(defaultAlarmWAV)})
 	}
-	if isMP3(p.MusicPath) {
-		return mp3.Decode(io.NopCloser(bytes.NewReader(defaultAlarmWAV)))
+	if f, oerr := os.Open(path); oerr == nil {
+		if isMP3(path) {
+			return mp3.Decode(f)
+		}
+		return wav.Decode(f)
 	}
-	return wav.Decode(bytes.NewReader(defaultAlarmWAV))
+	// 自定义文件打不开，统一回退内置默认音（WAV 格式确定，不会二次解码失败）
+	return wav.Decode(seekCloser{bytes.NewReader(defaultAlarmWAV)})
+}
+
+// builtinToneName 识别内置音色协议值，只放行已知音色名
+func builtinToneName(path string) (string, bool) {
+	if !strings.HasPrefix(path, "builtin:") {
+		return "", false
+	}
+	name := strings.TrimPrefix(path, "builtin:")
+	switch name {
+	case "piano", "water", "bird":
+		return name, true
+	}
+	return "", false
 }
 
 // ---------- 弹框进程播放（整个进程生命周期只有一次播放，简单直接） ----------
 
-// initAlertAudio 启动循环播放提醒音乐（弹框进程专用）
+// alertAudioReady 标记音频设备是否已初始化（异步起播后 Quit 可能先到，须防 nil Close）
+var alertAudioReady atomic.Bool
+
+// initAlertAudio 启动循环播放提醒音乐（弹框进程专用，goroutine 中异步调用）
 func initAlertAudio(p *alertParams) {
 	streamer, format, err := decodeAudio(p)
 	if err != nil || streamer == nil {
 		return
 	}
 	sr := format.SampleRate
-	if err := speaker.Init(sr, sr.N(time.Second/10)); err != nil {
+	// 缓冲 500ms：窗口启动阶段 WebView2 抢 CPU，100ms 小缓冲容易欠载导致声音断续
+	if err := speaker.Init(sr, sr.N(time.Second/2)); err != nil {
 		return
 	}
+	alertAudioReady.Store(true)
 	volumeCtl := &effects.Volume{
 		Streamer: beep.Loop(-1, streamer),
 		Base:     2,
@@ -54,9 +84,12 @@ func initAlertAudio(p *alertParams) {
 	speaker.Play(volumeCtl)
 }
 
-// stopAlertMusic 弹框进程退出时彻底关闭音频设备
+// stopAlertMusic 弹框进程退出时彻底关闭音频设备（未初始化时安全跳过）
 func stopAlertMusic() {
-	speaker.Close()
+	if alertAudioReady.Load() {
+		alertAudioReady.Store(false)
+		speaker.Close()
+	}
 }
 
 // ---------- 主进程试听 ----------
@@ -105,11 +138,10 @@ func startPreviewMusic(path string, volume float64) error {
 }
 
 // stopPreviewMusic 立即静音（清空 mixer，不撕设备，绝不阻塞）
+// 注意：beep 的 speaker.Clear() 内部自己拿锁，外层不能再 Lock（Mutex 不可重入，会自死锁）
 func stopPreviewMusic() {
 	atomic.AddInt64(&previewGen, 1)
-	speaker.Lock()
 	speaker.Clear()
-	speaker.Unlock()
 }
 
 func isMP3(path string) bool {

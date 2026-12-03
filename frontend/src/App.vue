@@ -138,13 +138,20 @@
           <el-input v-model="form.note" type="textarea" :rows="2" placeholder="全屏弹框会显示这段话" maxlength="100" />
         </el-form-item>
         <el-form-item label="铃声">
-          <div class="music-row">
-            <span class="music-path">{{ form.musicPath || '跟随全局设置' }}</span>
-            <button class="pill-btn ghost" @click="pickAlarmMusic">选择</button>
-            <button class="pill-btn ghost" v-if="form.musicPath" @click="form.musicPath = ''">跟随全局</button>
-            <button class="pill-btn ghost" :class="{ 'pill-playing': previewing }" @click="togglePreview(form.musicPath || '')">
-              {{ previewing ? '停止' : '试听' }}
-            </button>
+          <div class="music-block">
+            <div class="tone-row">
+              <button v-for="t in builtinTones" :key="t.key" class="pill-btn tone-btn"
+                :class="{ 'tone-active': form.musicPath === t.key }"
+                @click="form.musicPath = t.key">{{ t.label }}</button>
+            </div>
+            <div class="music-row">
+              <span class="music-path">{{ isBuiltin(form.musicPath) ? (toneLabel(form.musicPath) + (form.musicPath ? '' : '（跟随全局默认）')) : form.musicPath }}</span>
+              <button class="pill-btn ghost" @click="pickAlarmMusic">选择文件</button>
+              <button class="pill-btn ghost" v-if="form.musicPath && !isBuiltin(form.musicPath)" @click="form.musicPath = ''">清除文件</button>
+              <button class="pill-btn ghost" :class="{ 'pill-playing': previewing }" @click="togglePreview(form.musicPath || '')">
+                {{ previewing ? '停止' : '试听' }}
+              </button>
+            </div>
           </div>
         </el-form-item>
         <el-form-item label="重复">
@@ -266,14 +273,22 @@
       <div class="settings-group">
         <div class="group-title">提醒音乐</div>
         <div class="row-card">
-          <span class="row-label">音乐文件</span>
-          <div class="music-row">
-            <span class="music-path">{{ settings.musicPath || '内置默认提示音' }}</span>
-            <button class="pill-btn ghost" @click="pickMusic">选择</button>
-            <button class="pill-btn ghost" v-if="settings.musicPath" @click="settings.musicPath = ''">默认</button>
+          <span class="row-label">内置音色</span>
+          <div class="tone-row">
+            <button v-for="t in builtinTones" :key="t.key" class="pill-btn tone-btn"
+              :class="{ 'tone-active': settings.musicPath === t.key }"
+              @click="settings.musicPath = t.key">{{ t.label }}</button>
             <button class="pill-btn ghost" :class="{ 'pill-playing': previewing }" @click="togglePreview(settings.musicPath || '')">
               {{ previewing ? '停止' : '试听' }}
             </button>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">自定义文件</span>
+          <div class="music-row">
+            <span class="music-path">{{ isBuiltin(settings.musicPath) ? '未选择（使用内置音色）' : settings.musicPath }}</span>
+            <button class="pill-btn ghost" @click="pickMusic">选择</button>
+            <button class="pill-btn ghost" v-if="settings.musicPath && !isBuiltin(settings.musicPath)" @click="settings.musicPath = ''">清除</button>
           </div>
         </div>
         <div class="row-card">
@@ -366,6 +381,20 @@ const filteredAlarms = computed(() => {
 // 铃声试听（设置与编辑弹窗共用一个播放状态）
 // 状态用乐观更新：点击立即翻转，即使后端调用挂起也不会卡死按钮
 const previewing = ref(false)
+
+// 内置音色库（与后端 builtin: 协议值对应；空值 = 默认钢琴）
+const builtinTones = [
+  { key: '', label: '钢琴' },          // 默认，存空值
+  { key: 'builtin:water', label: '流水' },
+  { key: 'builtin:bird', label: '小鸟' },
+]
+function toneLabel(path) {
+  const t = builtinTones.find(t => t.key === (path || ''))
+  return t ? t.label : path
+}
+function isBuiltin(path) {
+  return !path || path.startsWith('builtin:')
+}
 async function togglePreview(path) {
   if (previewing.value) {
     previewing.value = false
@@ -843,6 +872,12 @@ async function confirmQuit() {
 .skin-check { color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
 
 .music-row { display: flex; align-items: center; gap: 8px; }
+.music-block { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.tone-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tone-btn { min-width: 56px; }
+.tone-btn.tone-active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
 .music-path {
   max-width: 180px; font-size: var(--fs-xs); color: var(--ink-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
