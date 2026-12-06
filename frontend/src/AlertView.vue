@@ -1,5 +1,11 @@
 <template>
-  <div class="alert-page">
+  <div class="alert-page" :class="{ 'has-bg': bg && !bgFailed }">
+    <!-- 自定义背景（图片 / 静音循环视频）；src 优先用 main.js 预取的内存 blob，加载完淡入 -->
+    <img v-if="bg === 'image' && !bgFailed" class="bg-media" :class="{ visible: bgLoaded }" :src="bgSrc" alt="" @load="bgLoaded = true" @error="bgFailed = true">
+    <video v-else-if="bg === 'video' && !bgFailed" class="bg-media" :class="{ visible: bgLoaded }" :src="bgSrc" autoplay muted loop playsinline preload="auto" @loadeddata="bgLoaded = true" @error="bgFailed = true"></video>
+    <!-- 暗化遮罩：压住背景亮度，保证卡片文字可读 -->
+    <div v-if="bg && !bgFailed" class="bg-veil"></div>
+
     <!-- 主题色光晕背景 -->
     <div class="glow glow-a"></div>
     <div class="glow glow-b"></div>
@@ -33,7 +39,11 @@ const Info = () => ctl().Info()
 const Quit = () => ctl().Quit()
 const Ready = () => ctl().Ready()
 
-const info = ref({ title: '闹钟提醒', note: '', theme: '' })
+const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '' })
+const bg = ref('')
+const bgFailed = ref(false)
+const bgLoaded = ref(false)
+const bgSrc = ref('/alertbg')
 const clock = ref('')
 const date = ref('')
 let timer = null
@@ -51,6 +61,9 @@ onMounted(async () => {
   } catch (e) { /* 保底显示默认标题 */ }
   // 弹框 UI 跟随主界面皮肤（style.css 的 html[data-theme] 变量集）
   document.documentElement.dataset.theme = info.value.theme || 'light'
+  bg.value = info.value.bg || ''
+  // 优先用 main.js 并行预取的内存 blob（图已就绪，渲染即显示）
+  if (window.__alertBgUrl) bgSrc.value = window.__alertBgUrl
   tick()
   timer = setInterval(tick, 1000)
   // 内容就绪信号：改窗口标题供外部工具测量渲染耗时（不影响无边框 UI 显示）
@@ -78,6 +91,47 @@ function quit() {
   position: relative;
 }
 
+/* 自定义背景：图片/视频铺满全屏，裁剪填充；就绪后淡入（加载期显示主题色过渡） */
+.bg-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.bg-media.visible {
+  opacity: 1;
+}
+
+/* 暗化遮罩：上下稍重中间稍轻，突出中间卡片并保证文字可读 */
+.bg-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.08) 42%, rgba(0, 0, 0, 0.36) 100%);
+  pointer-events: none;
+}
+
+/* 有自定义背景时文字切换为白色系 + 阴影，保证任意明暗的图上可读 */
+.alert-page.has-bg .alert-title,
+.alert-page.has-bg .alert-clock {
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+}
+.alert-page.has-bg .alert-note,
+.alert-page.has-bg .alert-date {
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.alert-page.has-bg .bell-badge {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* 主题色柔光光晕：径向渐变 + 小面积（大 GPU 层会拖慢首帧，白板期变长） */
 .glow {
   position: absolute;
@@ -101,11 +155,7 @@ function quit() {
   width: min(720px, 86vw);
   padding: 52px 56px 46px;
   text-align: center;
-  /* 半透明纯色替代 backdrop-filter 毛玻璃（首帧 GPU 开销大，白板期拖 2 秒） */
-  background: var(--panel, rgba(255, 255, 255, 0.9));
-  border: 1px solid var(--border, rgba(60, 60, 67, 0.13));
-  border-radius: 44px;
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.13);
+  /* 沉浸式：背景图/主题色就是整个界面背景，内容直接排在上面，不再套卡片底 */
   animation: cardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes cardIn {

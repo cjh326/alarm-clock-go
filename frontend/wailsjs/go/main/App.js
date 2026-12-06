@@ -10,6 +10,10 @@ export function ChooseMusic() {
   return window['go']['main']['App']['ChooseMusic']();
 }
 
+export function ChooseAlertBg() {
+  return window['go']['main']['App']['ChooseAlertBg']();
+}
+
 export function DeleteAlarms(arg1) {
   return window['go']['main']['App']['DeleteAlarms'](arg1);
 }

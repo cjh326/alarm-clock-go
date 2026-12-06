@@ -265,6 +265,14 @@
           <el-switch :model-value="autoStart" @change="toggleAutoStart" />
         </div>
         <div class="row-card">
+          <span class="row-label">弹框背景</span>
+          <div class="music-row">
+            <span class="music-path">{{ alertBgLabel }}</span>
+            <button class="pill-btn ghost" @click="pickAlertBg">选择</button>
+            <button class="pill-btn ghost" v-if="settings.alertBg" @click="settings.alertBg = ''">清除</button>
+          </div>
+        </div>
+        <div class="row-card">
           <span class="row-label">窗口行为</span>
           <span class="row-note">无系统标题栏；拖动顶部空白可移动窗口，按钮区旁的「—」为最小化，仅头部红色 ⏻ 才真正退出</span>
         </div>
@@ -325,7 +333,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   GetAlarms, SaveAlarm, SetAlarmsEnabled, DeleteAlarms,
-  BatchGenerate, GetSettings, SaveSettings, ChooseMusic, TestAlert,
+  BatchGenerate, GetSettings, SaveSettings, ChooseMusic, ChooseAlertBg, TestAlert,
   GetAutoStart, SetAutoStart, QuitApp, PreviewMusic, StopPreview,
 } from '../wailsjs/go/main/App'
 import { EventsOn, WindowMinimise } from '../wailsjs/runtime/runtime'
@@ -350,10 +358,18 @@ const editorVisible = ref(false)
 const genVisible = ref(false)
 const genLoading = ref(false)
 const settingsVisible = ref(false)
-const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8 })
+const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '' })
 const autoStart = ref(false)
 const volumePct = ref(80)
 const enabledCount = computed(() => alarms.value.filter(a => a.enabled).length)
+
+// 弹框背景显示文案：文件名 + 类型标注
+const alertBgLabel = computed(() => {
+  if (!settings.alertBg) return '未设置（跟随主题）'
+  const name = settings.alertBg.split(/[\\/]/).pop()
+  const kind = /\.(mp4|webm)$/i.test(name) ? '视频' : '图片'
+  return `${name}（${kind}）`
+})
 
 // 搜索/筛选
 const searchText = ref('')
@@ -482,6 +498,7 @@ onMounted(async () => {
     settings.theme = s.theme || 'light'
     settings.musicPath = s.musicPath || ''
     settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
+    settings.alertBg = s.alertBg || ''
     volumePct.value = Math.round(settings.volume * 100)
   } catch (e) { /* 用默认皮肤 */ }
   applyTheme(settings.theme)
@@ -645,6 +662,7 @@ async function openSettings() {
   settings.theme = s.theme || 'light'
   settings.musicPath = s.musicPath || ''
   settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
+  settings.alertBg = s.alertBg || ''
   volumePct.value = Math.round(settings.volume * 100)
   autoStart.value = await GetAutoStart().catch(() => false)
   settingsVisible.value = true
@@ -665,9 +683,14 @@ async function pickMusic() {
   if (p) settings.musicPath = p
 }
 
+async function pickAlertBg() {
+  const p = await ChooseAlertBg()
+  if (p) settings.alertBg = p
+}
+
 async function saveSettings() {
   settings.volume = volumePct.value / 100
-  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume })
+  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg })
   settingsVisible.value = false
   ElMessage.success('已保存')
 }

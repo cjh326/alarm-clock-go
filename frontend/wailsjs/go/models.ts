@@ -64,6 +64,7 @@ export namespace main {
 	    theme: string;
 	    musicPath: string;
 	    volume: number;
+	    alertBg: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);

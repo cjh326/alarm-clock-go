@@ -84,6 +84,8 @@ func runAlert(args []string) {
 			a.Volume = parseFloatSafe(kv[1], 0.8)
 		case "theme":
 			a.Theme = kv[1]
+		case "bg":
+			a.BgPath = kv[1]
 		}
 	}
 	if a.Title == "" {

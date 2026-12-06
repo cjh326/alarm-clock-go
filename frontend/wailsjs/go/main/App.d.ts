@@ -6,6 +6,8 @@ export function BatchGenerate(arg1:main.BatchGenReq):Promise<Array<main.Alarm>>;
 
 export function ChooseMusic():Promise<string>;
 
+export function ChooseAlertBg():Promise<string>;
+
 export function DeleteAlarms(arg1:Array<string>):Promise<void>;
 
 export function GetAlarms():Promise<Array<main.Alarm>>;

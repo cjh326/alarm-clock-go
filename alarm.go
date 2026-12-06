@@ -25,9 +25,10 @@ type Alarm struct {
 
 // Settings 应用设置
 type Settings struct {
-	Theme     string  `json:"theme"` // light / dark / vermilion / mint
+	Theme     string  `json:"theme"`     // light / dark / vermilion / mint
 	MusicPath string  `json:"musicPath"`
 	Volume    float64 `json:"volume"`
+	AlertBg   string  `json:"alertBg"` // 弹框背景文件（图片或视频）路径；空=跟随主题
 }
 
 // Store JSON 文件存储（线程安全）

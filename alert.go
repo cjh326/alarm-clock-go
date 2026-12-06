@@ -2,6 +2,11 @@ package main
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +25,7 @@ type alertParams struct {
 	MusicPath string
 	Volume    float64
 	Theme     string // light / dark / vermilion / mint，弹框 UI 跟随主界面皮肤
+	BgPath    string // 自定义背景文件（图片或视频）；空=跟随主题光晕背景
 }
 
 // AlertController 暴露给提醒窗口前端的绑定
@@ -77,6 +83,7 @@ func (c *AlertController) Info() map[string]string {
 		"title": c.params.Title,
 		"note":  c.params.Note,
 		"theme": c.params.Theme,
+		"bg":    bgKind(c.params.BgPath), // image / video / 空=无自定义背景
 	}
 }
 
@@ -105,7 +112,7 @@ func startAlertWindow(p *alertParams) {
 		Height:           800,
 		Frameless:        true,
 		WindowStartState: options.Fullscreen,
-		AssetServer:      &assetserver.Options{Assets: assets},
+		AssetServer:      &assetserver.Options{Assets: assets, Handler: alertBgHandler(p)},
 		BackgroundColour: &options.RGBA{R: bg[0], G: bg[1], B: bg[2], A: 255},
 		OnStartup:        ctl.onStartup,
 		Windows: &windows.Options{
@@ -118,4 +125,67 @@ func startAlertWindow(p *alertParams) {
 		// 窗口失败也把音乐停掉，别让后台一直响
 		stopAlertMusic()
 	}
+}
+
+// alertBgMIME 按扩展名返回背景文件的 Content-Type；不支持的类型返回空。
+// 覆盖 WebView2(Chromium) 能解码的全部图片格式 + mp4/webm 视频
+func alertBgMIME(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp":
+		return "image/jpeg"
+	case ".png", ".apng":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	case ".bmp":
+		return "image/bmp"
+	case ".avif":
+		return "image/avif"
+	case ".svg":
+		return "image/svg+xml"
+	case ".ico":
+		return "image/x-icon"
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	}
+	return ""
+}
+
+// bgKind 背景文件种类：image / video / 空（路径为空或类型不支持）
+func bgKind(path string) string {
+	if path == "" {
+		return ""
+	}
+	switch mt := alertBgMIME(filepath.Ext(path)); {
+	case strings.HasPrefix(mt, "image/"):
+		return "image"
+	case strings.HasPrefix(mt, "video/"):
+		return "video"
+	}
+	return ""
+}
+
+// alertBgHandler 弹框背景文件服务：/alertbg 只输出当前配置的那一个文件。
+// 不接受任何路径参数，主窗口前端也不挂这个路由，不构成任意文件读取
+func alertBgHandler(p *alertParams) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/alertbg" || p == nil || p.BgPath == "" {
+			http.NotFound(w, r)
+			return
+		}
+		f, err := os.Open(p.BgPath)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		if mt := alertBgMIME(filepath.Ext(p.BgPath)); mt != "" {
+			w.Header().Set("Content-Type", mt)
+		}
+		_, _ = io.Copy(w, f)
+	})
 }

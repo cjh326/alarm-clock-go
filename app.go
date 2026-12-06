@@ -229,6 +229,24 @@ func (a *App) ChooseMusic() string {
 	return path
 }
 
+// ChooseAlertBg 弹出文件选择框挑选弹框背景（图片或视频）
+func (a *App) ChooseAlertBg() string {
+	if a.ctx == nil {
+		return ""
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "选择弹框背景",
+		Filters: []runtime.FileFilter{{
+			DisplayName: "图片和视频 (*.jpg;*.jpeg;*.jfif;*.pjpeg;*.pjp;*.png;*.apng;*.webp;*.gif;*.bmp;*.avif;*.svg;*.ico;*.mp4;*.webm)",
+			Pattern:     "*.jpg;*.jpeg;*.jfif;*.pjpeg;*.pjp;*.png;*.apng;*.webp;*.gif;*.bmp;*.avif;*.svg;*.ico;*.mp4;*.webm",
+		}},
+	})
+	if err != nil || path == "" {
+		return ""
+	}
+	return path
+}
+
 // PreviewMusic 试听铃声（path 为空则播放内置默认音），循环播放直到 StopPreview
 func (a *App) PreviewMusic(path string) {
 	st := a.store.GetSettings()
@@ -298,13 +316,21 @@ func (a *App) SpawnAlert(alarm Alarm) {
 				music = "" // 文件不存在则用内置默认音
 			}
 		}
+		// 弹框背景：文件不存在则回退主题默认（跟铃声同一策略，图被删也不白屏）
+		bg := st.AlertBg
+		if bg != "" {
+			if _, err := os.Stat(bg); err != nil {
+				bg = ""
+			}
+		}
 		cmd := exec.Command(exe, "--alert",
 			"--id="+alarm.ID,
 			"--title="+alarm.Title,
 			"--note="+alarm.Note,
 			"--music="+music,
 			"--volume="+volume,
-			"--theme="+st.Theme)
+			"--theme="+st.Theme,
+			"--bg="+bg)
 		if err := cmd.Start(); err != nil {
 			runtime.LogErrorf(a.ctx, "启动提醒窗口失败: %v", err)
 			return
