@@ -36,12 +36,15 @@ func acquireSingleInstance() bool {
 }
 
 // setTopmost 把指定标题的窗口置顶（HWND_TOPMOST）
-func setTopmost(title string) {
+// 返回是否成功找到窗口并执行置顶（找不到返回 false，调用方可重试）
+func setTopmost(title string) bool {
 	hwnd := findWindowByTitle(title)
 	if hwnd != 0 {
 		// HWND_TOPMOST=-1, SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW = 0x1|0x2|0x40
 		pSetWindowPos.Call(hwnd, ^uintptr(0), 0, 0, 0, 0, 0x0001|0x0002|0x0040)
+		return true
 	}
+	return false
 }
 
 func findWindowByTitle(title string) uintptr {

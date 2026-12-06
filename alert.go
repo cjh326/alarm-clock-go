@@ -31,10 +31,16 @@ type AlertController struct {
 
 func (c *AlertController) onStartup(ctx context.Context) {
 	c.ctx = ctx
-	// 全屏置顶兜底：无边框全屏外，再置顶一次防止被压到任务栏下
+	// 全屏置顶兜底：无边框全屏外，再置顶一次防止被压到任务栏下。
+	// 窗口创建时机不可控（WebView2 初始化有快有慢），单次尝试可能扑空，
+	// 改成轮询重试直到找到窗口为止（最多 ~8 秒）
 	go func() {
-		time.Sleep(500 * time.Millisecond)
-		setTopmost("ALERT_FULLSCREEN")
+		for i := 0; i < 40; i++ {
+			if setTopmost("ALERT_FULLSCREEN") {
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
 	}()
 	// 兜底：前端 5 秒内没发就绪信号（渲染异常/桥失败）也强制起播，宁可白板有声
 	if c.params != nil {
@@ -48,8 +54,19 @@ func (c *AlertController) onStartup(ctx context.Context) {
 // Ready 前端内容渲染完成后回调：铃声与画面同步出现，避免"白板期先响铃"
 func (c *AlertController) Ready() {
 	if c.params != nil {
+		// 先置顶再改标题：标题一变成 ALERT_READY，按旧标题就再也找不到了。
+		// 前端渲染快时 Ready 先于 onStartup 里的轮询执行，这里必须补一次置顶
+		setTopmost("ALERT_FULLSCREEN")
 		// 改窗口标题作为"内容就绪"外部可测信号（无边框窗口标题不显示，无 UI 影响）
 		runtime.WindowSetTitle(c.ctx, "ALERT_READY")
+		// 巩固置顶：弹框出现后的前几秒内重复置顶，防止被其它 topmost 窗口
+		// 或用户瞬时点击抢走前台（对新标题 ALERT_READY 轮询）
+		go func() {
+			for i := 0; i < 6; i++ {
+				setTopmost("ALERT_READY")
+				time.Sleep(500 * time.Millisecond)
+			}
+		}()
 		go c.startAudio.Do(func() { initAlertAudio(c.params) })
 	}
 }
