@@ -153,6 +153,143 @@ print('water.wav OK')
 write_wav_file(os.path.join(ROOT, 'assets', 'bird.wav'), synth_bird())
 print('bird.wav OK')
 
+# ---------------- 1c. 内置音色库扩充：风铃 / 雨声 / 海浪 / 木琴 / 八音盒 ----------------
+
+def synth_chime():
+    """风铃：五声音阶高频铃音随机散落，长衰减+微失谐 beating，空灵"""
+    dur = 5.5
+    n = int(SR * dur)
+    rnd = random.Random(11)
+    buf = [0.0] * n
+    scale = [1046.50, 1174.66, 1318.51, 1567.98, 1760.00, 2093.00]  # C6 D6 E6 G6 A6 C7
+    def ding(start, freq, amp):
+        s0 = int(SR * start)
+        ln = min(int(SR * 2.8), n - s0)
+        for t in range(ln):
+            tt = t / SR
+            atk = min(1.0, tt / 0.003)
+            env = math.exp(-2.8 * tt) * atk
+            v = (math.sin(2*math.pi*freq*tt)
+                 + 0.4*math.sin(2*math.pi*freq*2.76*tt) * math.exp(-6*tt)
+                 + 0.25*math.sin(2*math.pi*freq*5.4*tt) * math.exp(-9*tt)
+                 + 0.18*math.sin(2*math.pi*freq*1.003*tt))  # 微失谐产生"叮~"拍频
+            buf[s0+t] += v * env * amp
+    pos = 0.1
+    while pos < dur - 3.0:
+        ding(pos, rnd.choice(scale), rnd.uniform(0.25, 0.45))
+        if rnd.random() < 0.55:
+            ding(pos + rnd.uniform(0.12, 0.3), rnd.choice(scale), rnd.uniform(0.15, 0.3))
+        pos += rnd.uniform(0.55, 1.1)
+    return loop_crossfade(buf, 0.5)
+
+def synth_rain():
+    """雨声：双层低通噪声做绵密雨幕底 + 随机高频雨滴点触，稳态循环"""
+    dur = 4.5
+    n = int(SR * dur)
+    rnd = random.Random(23)
+    buf = [0.0] * n
+    lp1 = lp2 = 0.0
+    for i in range(n):
+        t = i / SR
+        nz = rnd.uniform(-1, 1)
+        lp1 += 0.16 * (nz - lp1)   # 中频沙沙层
+        lp2 += 0.045 * (nz - lp2)  # 低频绵密层
+        mod = 0.8 + 0.2 * math.sin(2*math.pi*0.27*t + 0.5)
+        buf[i] = (lp1 * 0.75 + lp2 * 0.6) * mod
+    for _ in range(90):  # 雨滴：高频短促衰减点触
+        s0 = rnd.randint(0, n - int(SR*0.03) - 1)
+        f = rnd.uniform(1400, 4200)
+        ln = int(SR * rnd.uniform(0.008, 0.025))
+        amp = rnd.uniform(0.05, 0.16)
+        ph = 0.0
+        for j in range(ln):
+            ph += 2*math.pi*f/SR
+            buf[s0+j] += math.sin(ph) * math.exp(-j/ln*6.0) * amp
+    return loop_crossfade(buf)
+
+def synth_wave():
+    """海浪：低通噪声经慢周期涌浪包络（涌起-拍岸-退去）+ 低频海洋垫底，两周期无缝循环"""
+    dur = 6.0
+    n = int(SR * dur)
+    rnd = random.Random(31)
+    buf = [0.0] * n
+    lp = 0.0
+    period = dur / 2.0  # 正好两个完整涌浪周期，循环天然衔接
+    for i in range(n):
+        t = i / SR
+        lp += 0.06 * (rnd.uniform(-1, 1) - lp)
+        ph = 2*math.pi*t/period
+        swell = max(0.0, math.sin(ph)) ** 1.5        # 涌起：宽而缓
+        crash = max(0.0, math.sin(ph + 0.6)) ** 4    # 拍岸：窄而尖
+        buf[i] = lp * (0.18 + 0.9*swell + 0.5*crash)
+    for i in range(n):  # 低频涌动垫底（同包络调制）
+        t = i / SR
+        ph = 2*math.pi*t/period
+        buf[i] += 0.05 * math.sin(2*math.pi*55*t) * (0.4 + 0.6*max(0.0, math.sin(ph)))
+    return loop_crossfade(buf, 0.4)
+
+def synth_marimba():
+    """木琴：五声音阶温暖旋律，木质泛音（1/4/9.2 倍频）快速衰减，短促颗粒感"""
+    dur = 4.2
+    n = int(SR * dur)
+    buf = [0.0] * n
+    seq = [(523.25, 0.0), (659.25, 0.4), (783.99, 0.8), (659.25, 1.2),
+           (880.00, 1.6), (783.99, 2.0), (1046.50, 2.4), (783.99, 2.8),
+           (659.25, 3.2), (523.25, 3.6)]
+    def strike(freq, start, amp):
+        s0 = int(SR * start)
+        ln = min(int(SR * 1.2), n - s0)
+        for t in range(ln):
+            tt = t / SR
+            atk = min(1.0, tt / 0.004)
+            env = math.exp(-7 * tt) * atk
+            v = (math.sin(2*math.pi*freq*tt)
+                 + 0.35*math.sin(2*math.pi*freq*4.0*tt) * math.exp(-10*tt)
+                 + 0.12*math.sin(2*math.pi*freq*9.2*tt) * math.exp(-14*tt))
+            buf[s0+t] += v * env * amp
+    for f, s in seq:
+        strike(f, s, 0.4)
+    return loop_crossfade(buf, 0.3)
+
+def synth_musicbox():
+    """八音盒：高频金属铃舌音色演奏小星星乐句，清脆梦幻"""
+    dur = 4.6
+    n = int(SR * dur)
+    buf = [0.0] * n
+    C6, D6, E6, F6, G6, A6 = 1046.50, 1174.66, 1318.51, 1396.91, 1567.98, 1760.00
+    step, half = 0.35, 0.70
+    seq = [(C6, 0.0), (C6, step), (G6, 2*step), (G6, 3*step),
+           (A6, 4*step), (A6, 5*step), (G6, 6*step, half),
+           (F6, 6*step+half), (F6, 7*step+half), (E6, 8*step+half), (E6, 9*step+half),
+           (D6, 10*step+half), (D6, 11*step+half), (C6, 12*step+half, half)]
+    def pluck(freq, start, ln_sec, amp):
+        s0 = int(SR * start)
+        ln = min(int(SR * ln_sec + SR * 1.5), n - s0)  # 音符本体 + 余振
+        for t in range(ln):
+            tt = t / SR
+            atk = min(1.0, tt / 0.002)
+            env = math.exp(-3.2 * tt) * atk
+            v = (math.sin(2*math.pi*freq*tt)
+                 + 0.5*math.sin(2*math.pi*freq*2.0*tt) * math.exp(-5*tt)
+                 + 0.22*math.sin(2*math.pi*freq*4.16*tt) * math.exp(-8*tt))
+            buf[s0+t] += v * env * amp
+    for item in seq:
+        f, s = item[0], item[1]
+        ln = item[2] if len(item) > 2 else step
+        pluck(f, s, ln, 0.38)
+    return loop_crossfade(buf, 0.4)
+
+write_wav_file(os.path.join(ROOT, 'assets', 'chime.wav'), synth_chime())
+print('chime.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'rain.wav'), synth_rain())
+print('rain.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'wave.wav'), synth_wave())
+print('wave.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'marimba.wav'), synth_marimba())
+print('marimba.wav OK')
+write_wav_file(os.path.join(ROOT, 'assets', 'musicbox.wav'), synth_musicbox())
+print('musicbox.wav OK')
+
 # ---------------- 2. 图标：加载用户提供的 icon_source.png，缩放产出全套尺寸 ----------------
 def read_png_rgba(path):
     """解析 8-bit RGBA PNG，返回 (w, h, rows)，rows 为每行 RGBA 像素字节"""

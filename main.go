@@ -19,6 +19,8 @@ var assets embed.FS
 var defaultAlarmWAV []byte
 
 //go:embed assets/piano.wav assets/water.wav assets/bird.wav
+//go:embed assets/chime.wav assets/rain.wav assets/wave.wav
+//go:embed assets/marimba.wav assets/musicbox.wav
 var builtinAudioFS embed.FS
 
 //go:embed assets/tray.png

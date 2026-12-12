@@ -10,3 +10,7 @@ data/
 # 系统杂项
 .DS_Store
 Thumbs.db
+
+# AI 工作目录（会话记录、工作日志，不进版本库）
+.workbuddy/
+.gitignore

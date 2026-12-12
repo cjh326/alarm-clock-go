@@ -53,7 +53,7 @@ func builtinToneName(path string) (string, bool) {
 	}
 	name := strings.TrimPrefix(path, "builtin:")
 	switch name {
-	case "piano", "water", "bird":
+	case "piano", "water", "bird", "chime", "rain", "wave", "marimba", "musicbox":
 		return name, true
 	}
 	return "", false

@@ -403,6 +403,11 @@ const builtinTones = [
   { key: '', label: '钢琴' },          // 默认，存空值
   { key: 'builtin:water', label: '流水' },
   { key: 'builtin:bird', label: '小鸟' },
+  { key: 'builtin:chime', label: '风铃' },
+  { key: 'builtin:rain', label: '雨声' },
+  { key: 'builtin:wave', label: '海浪' },
+  { key: 'builtin:marimba', label: '木琴' },
+  { key: 'builtin:musicbox', label: '八音盒' },
 ]
 function toneLabel(path) {
   const t = builtinTones.find(t => t.key === (path || ''))
