@@ -11,6 +11,10 @@ data/
 .DS_Store
 Thumbs.db
 
+# Windows 保留名误生成文件（命令笔误产物）
+nul
+
+
 # AI 工作目录（会话记录、工作日志，不进版本库）
 .workbuddy/
 .gitignore

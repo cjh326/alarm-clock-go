@@ -60,11 +60,54 @@ export namespace main {
 	        this.weekdays = source["weekdays"];
 	    }
 	}
+	export class HolidayView {
+	    name: string;
+	    start: string;
+	    end: string;
+	    days: number;
+	    workdays?: string[];
+	    status: string;
+	    daysUntil: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HolidayView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.start = source["start"];
+	        this.end = source["end"];
+	        this.days = source["days"];
+	        this.workdays = source["workdays"];
+	        this.status = source["status"];
+	        this.daysUntil = source["daysUntil"];
+	    }
+	}
+	export class Note {
+	    id: string;
+	    content: string;
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Note(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.content = source["content"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
 	export class Settings {
 	    theme: string;
 	    musicPath: string;
 	    volume: number;
 	    alertBg: string;
+	    accentColor: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -75,6 +118,8 @@ export namespace main {
 	        this.theme = source["theme"];
 	        this.musicPath = source["musicPath"];
 	        this.volume = source["volume"];
+	        this.alertBg = source["alertBg"];
+	        this.accentColor = source["accentColor"];
 	    }
 	}
 

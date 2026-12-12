@@ -39,7 +39,7 @@ const Info = () => ctl().Info()
 const Quit = () => ctl().Quit()
 const Ready = () => ctl().Ready()
 
-const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '' })
+const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '', accent: '' })
 const bg = ref('')
 const bgFailed = ref(false)
 const bgLoaded = ref(false)
@@ -61,6 +61,17 @@ onMounted(async () => {
   } catch (e) { /* 保底显示默认标题 */ }
   // 弹框 UI 跟随主界面皮肤（style.css 的 html[data-theme] 变量集）
   document.documentElement.dataset.theme = info.value.theme || 'light'
+  // 自定义主题色覆盖（与主窗口 applyAccent 同逻辑）
+  if (info.value.accent) {
+    const hex = info.value.accent.replace('#', '')
+    const n = parseInt(hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex, 16)
+    if (!isNaN(n)) {
+      const root = document.documentElement
+      root.style.setProperty('--accent', info.value.accent)
+      root.style.setProperty('--accent-soft', `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.14)`)
+      root.style.setProperty('--el-color-primary', info.value.accent)
+    }
+  }
   bg.value = info.value.bg || ''
   // 优先用 main.js 并行预取的内存 blob（图已就绪，渲染即显示）
   if (window.__alertBgUrl) bgSrc.value = window.__alertBgUrl

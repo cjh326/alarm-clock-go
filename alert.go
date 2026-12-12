@@ -26,6 +26,7 @@ type alertParams struct {
 	Volume    float64
 	Theme     string // light / dark / vermilion / mint，弹框 UI 跟随主界面皮肤
 	BgPath    string // 自定义背景文件（图片或视频）；空=跟随主题光晕背景
+	Accent    string // 自定义主题色（#RRGGBB）；空=跟随皮肤默认
 }
 
 // AlertController 暴露给提醒窗口前端的绑定
@@ -84,6 +85,7 @@ func (c *AlertController) Info() map[string]string {
 		"note":  c.params.Note,
 		"theme": c.params.Theme,
 		"bg":    bgKind(c.params.BgPath), // image / video / 空=无自定义背景
+		"accent": c.params.Accent,
 	}
 }
 

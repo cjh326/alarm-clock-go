@@ -42,6 +42,27 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5"/>
           </svg>
         </button>
+        <button class="icon-btn no-drag" title="下一个假期" @click="openHolidays">
+          <!-- 日历 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <rect x="3" y="5" width="18" height="16" rx="2.5"/>
+            <line x1="8" y1="3" x2="8" y2="7"/>
+            <line x1="16" y1="3" x2="16" y2="7"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+            <path d="M9.5 15.5l2 2 3.5-3.5"/>
+          </svg>
+        </button>
+        <button class="icon-btn no-drag" title="备忘录" @click="openMemo">
+          <!-- 记事本 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <rect x="4" y="3" width="16" height="18" rx="2.5"/>
+            <line x1="8" y1="3" x2="8" y2="21"/>
+            <line x1="12" y1="8" x2="17" y2="8"/>
+            <line x1="12" y1="12" x2="17" y2="12"/>
+          </svg>
+        </button>
         <button class="primary-btn" @click="openEditor()">＋ 新建</button>
         <button class="icon-btn danger" title="退出程序" @click="confirmQuit">
           <!-- 电源 SVG -->
@@ -251,13 +272,21 @@
           <div class="skin-row">
             <button
               v-for="t in themes" :key="t.key"
-              class="skin-dot" :class="{ active: settings.theme === t.key }"
+              class="skin-dot" :class="{ active: settings.theme === t.key && !settings.accentColor }"
               :style="{ background: t.swatch }"
               :title="t.name"
               @click="applyTheme(t.key)"
             >
-              <span v-if="settings.theme === t.key" class="skin-check">✓</span>
+              <span v-if="settings.theme === t.key && !settings.accentColor" class="skin-check">✓</span>
             </button>
+            <el-tooltip content="自定义主题色（清空 = 恢复皮肤默认）" placement="top">
+              <el-color-picker
+                v-model="settings.accentColor"
+                class="accent-picker"
+                :predefine="accentPresets"
+                @change="onAccentPick"
+              />
+            </el-tooltip>
           </div>
         </div>
         <div class="row-card">
@@ -325,18 +354,437 @@
         <el-button round type="primary" @click="saveSettings">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 放假安排（月历） -->
+    <el-dialog v-model="holidayVisible" width="620px" destroy-on-close>
+      <template #header>
+        <span class="holiday-dialog-title">放假安排 · 点日期可加闹钟</span>
+      </template>
+      <div class="cal-toolbar">
+        <div class="seg">
+          <button v-for="y in holidayYears" :key="y" class="seg-item"
+            :class="{ active: calY === y }" @click="switchCalYear(y)">{{ y }}</button>
+        </div>
+        <div class="cal-nav">
+          <button class="cal-nav-btn" title="上个月" @click="calStep(-1)">‹</button>
+          <span class="cal-ym">{{ calY }} 年 {{ calM }} 月</span>
+          <button class="cal-nav-btn" title="下个月" @click="calStep(1)">›</button>
+        </div>
+      </div>
+      <div class="cal-next" v-if="nextHolidayBanner">
+        <span class="cal-next-label">下一个假期</span>
+        <b>{{ nextHolidayBanner.name }}</b>
+        <span class="cal-next-date">{{ holidayRange(nextHolidayBanner) }} · 共 {{ nextHolidayBanner.days }} 天</span>
+        <span class="cal-next-count" v-if="nextHolidayBanner.status === 'upcoming'">还有 {{ nextHolidayBanner.daysUntil }} 天</span>
+        <span class="cal-next-count live" v-else-if="nextHolidayBanner.status === 'active'">假期中</span>
+      </div>
+      <div class="cal-grid">
+        <div class="cal-wk" v-for="w in weekHeads" :key="w" :class="{ red: w === '六' || w === '日' }">{{ w }}</div>
+        <div v-for="(cell, i) in calCells" :key="i" class="cal-cell" :class="cellClass(cell)"
+             :title="cell.inMonth && cell.holName ? cell.holName : (cell.inMonth && cell.workName ? '调休上班（' + cell.workName + '）' : '')"
+             @click="cellClick(cell)">
+          <span class="cal-badge xiu" v-if="cell.holName">休</span>
+          <span class="cal-badge ban" v-else-if="cell.workName">班</span>
+          <div class="cal-day">{{ cell.d }}</div>
+          <div class="cal-lunar">{{ cell.sub }}</div>
+          <span class="cal-dot" v-if="cell.hasAlarm"></span>
+        </div>
+      </div>
+      <div class="cal-legend">
+        <span class="lg"><i class="lg-xiu">休</i>法定假期</span>
+        <span class="lg"><i class="lg-ban">班</i>调休上班</span>
+        <span class="lg"><i class="lg-dot"></i>有闹钟（点日期可管理）</span>
+        <span class="lg"><i class="lg-today"></i>今天</span>
+      </div>
+    </el-dialog>
+
+    <!-- 当天闹钟清单（点日历上有闹钟的日期弹出） -->
+    <el-dialog v-model="dayDetailVisible" width="440px" append-to-body destroy-on-close>
+      <template #header>
+        <span class="holiday-dialog-title">{{ dayDetailKey }} · 当天闹钟</span>
+      </template>
+      <div class="day-detail-list">
+        <div v-for="a in dayDetailAlarms" :key="a.id" class="day-detail-item" :class="{ off: !a.enabled }">
+          <div class="dd-main">
+            <div class="dd-title">{{ a.title || '未命名闹钟' }}</div>
+            <div class="dd-meta">
+              <b>{{ a.time }}</b>
+              <span class="dd-badge">{{ a.repeat === 'once' ? '一次' : a.repeat === 'weekly' ? '每周' : '每天' }}</span>
+              <span v-if="!a.enabled" class="dd-off-tag">已停用</span>
+            </div>
+          </div>
+          <div class="dd-actions">
+            <el-switch :model-value="a.enabled" size="small" @change="v => toggleDayAlarm(a, v)" />
+            <button class="dd-btn" title="编辑" @click="editDayAlarm(a)">✎</button>
+            <button class="dd-btn red" title="删除" @click="removeDayAlarm(a)">✕</button>
+          </div>
+        </div>
+        <div v-if="!dayDetailAlarms.length" class="holiday-empty">这天没有闹钟</div>
+      </div>
+      <template #footer>
+        <el-button round @click="dayDetailVisible = false">关闭</el-button>
+        <el-button round type="primary" @click="addAlarmOnDay">＋ 添加这一天</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 备忘录 -->
+    <el-dialog v-model="memoVisible" width="840px" top="6vh" destroy-on-close>
+      <template #header>
+        <span class="memo-dialog-title">备忘录</span>
+      </template>
+      <div class="memo-wrap">
+        <aside class="memo-side">
+          <div class="memo-side-top">
+            <input v-model="memoSearch" class="memo-search" type="text" placeholder="🔍 搜索备忘…" />
+            <button class="memo-add" title="新建备忘" @click="newMemo">＋</button>
+          </div>
+          <div class="memo-list">
+            <div v-for="n in filteredMemos" :key="n.id" class="memo-item"
+                 :class="{ active: currentMemo.id === n.id }" @click="openMemoItem(n)">
+              <div class="memo-item-title">{{ memoTitle(n) }}</div>
+              <div class="memo-item-time">{{ fmtMemoTime(n.updatedAt) }}</div>
+            </div>
+            <div v-if="!filteredMemos.length" class="memo-list-empty">
+              {{ memos.length ? '没有匹配的备忘' : '还没有备忘，随手记一条吧' }}
+            </div>
+          </div>
+          <div class="memo-count" v-if="memos.length">
+            {{ memoSearch.trim() ? `匹配 ${filteredMemos.length} / 共 ${memos.length} 条` : `共 ${memos.length} 条` }}
+          </div>
+        </aside>
+        <section class="memo-main">
+          <textarea
+            v-model="currentMemo.content"
+            class="memo-editor"
+            placeholder="随手记点什么…（停止输入自动保存）"
+            @input="scheduleMemoSave"
+          ></textarea>
+          <div class="memo-foot">
+            <span class="memo-hint">{{ memoHint }}</span>
+            <button class="pill-btn red" v-if="currentMemo.id" @click="delCurrentMemo">删除</button>
+          </div>
+        </section>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   GetAlarms, SaveAlarm, SetAlarmsEnabled, DeleteAlarms,
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, ChooseAlertBg, TestAlert,
   GetAutoStart, SetAutoStart, QuitApp, PreviewMusic, StopPreview,
+  GetHolidayYears, GetHolidays, GetHolidayCalendar, GetNotes, SaveNote, DeleteNote,
 } from '../wailsjs/go/main/App'
+import cal, { solarToLunar } from './lunar'
 import { EventsOn, WindowMinimise } from '../wailsjs/runtime/runtime'
+
+// ---------- 放假安排（月历） ----------
+const holidayVisible = ref(false)
+const holidayYears = ref([])
+const holidayList = ref([])
+const nextHolidayBanner = ref(null)
+const calY = ref(new Date().getFullYear())
+const calM = ref(new Date().getMonth() + 1)
+const calMarks = reactive({ year: 0, holidays: {}, workdays: {} })
+const weekHeads = ['一', '二', '三', '四', '五', '六', '日']
+
+// 节日表：公历节日直接按月-日；农历节日按农历月-日（清明等本身是节气，getTerm 会给出）
+const solarFest = { '1-1': '元旦', '2-14': '情人节', '5-1': '劳动节', '6-1': '儿童节', '10-1': '国庆节', '12-25': '圣诞节' }
+const lunarFest = { '1-1': '春节', '1-15': '元宵节', '5-5': '端午节', '7-7': '七夕节', '8-15': '中秋节', '9-9': '重阳节' }
+
+function todayKeyStr() {
+  const t = new Date()
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
+
+// 该格日历数据：42 格（6 行），周一开头；跨月日期灰显
+const calCells = computed(() => {
+  const today = todayKeyStr()
+  const first = new Date(calY.value, calM.value - 1, 1)
+  const offset = (first.getDay() + 6) % 7 // 周一为第一列
+  const start = new Date(calY.value, calM.value - 1, 1 - offset)
+  const cells = []
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate()
+    const key = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const inMonth = m === calM.value && y === calY.value
+    const lu = solarToLunar(y, m, day)
+    let sub = lu.IDayCn
+    let fest = false // 节气/节日：文字用主题色突出
+    if (lu.isTerm && lu.Term) { sub = lu.Term; fest = true }
+    if (!lu.isLeap) {
+      const lf = lunarFest[`${lu.lMonth}-${lu.lDay}`]
+      if (lf) { sub = lf; fest = true }
+      // 除夕 = 农历腊月最后一天
+      else if (lu.lMonth === 12 && lu.lDay === cal.monthDays(lu.lYear, 12)) { sub = '除夕'; fest = true }
+    }
+    const sf = solarFest[`${m}-${day}`]
+    if (sf) { sub = sf; fest = true }
+    // 闹钟点：一次性（按日期）与每周（按星期）；每天的不画（糊满一屏）
+    let hasAlarm = false
+    if (inMonth) {
+      for (const a of alarms.value) {
+        if (!a.enabled) continue
+        if (a.repeat === 'once' && a.date === key) { hasAlarm = true; break }
+        if (a.repeat === 'weekly' && (a.weekdays || []).includes(d.getDay())) { hasAlarm = true; break }
+      }
+    }
+    cells.push({
+      y, m, d: day, key, inMonth, sub, fest,
+      holName: calMarks.holidays[key] || '',
+      workName: calMarks.workdays[key] || '',
+      isToday: key === today,
+      weekend: d.getDay() === 0 || d.getDay() === 6,
+      hasAlarm,
+    })
+  }
+  return cells
+})
+
+function cellClass(cell) {
+  return {
+    out: !cell.inMonth,
+    weekend: cell.weekend && cell.inMonth,
+    'is-today': cell.isToday,
+    'is-hol': !!cell.holName,
+    'is-work': !!cell.workName && !cell.holName,
+    'sub-fest': cell.fest && cell.inMonth,
+  }
+}
+
+// 某日期当天会生效的闹钟（含停用的，便于一键关闭/查看）
+function alarmsOnDate(key) {
+  const [, m, d] = key.split('-').map(Number)
+  const dt = new Date(Number(key.slice(0, 4)), m - 1, d)
+  const realDow = dt.getDay()
+  return alarms.value.filter(a =>
+    (a.repeat === 'once' && a.date === key) ||
+    (a.repeat === 'weekly' && (a.weekdays || []).includes(realDow)) ||
+    a.repeat === 'daily'
+  )
+}
+
+// 当天闹钟清单（点带闹钟点的日期弹出）
+const dayDetailVisible = ref(false)
+const dayDetailKey = ref('')
+const dayDetailAlarms = computed(() => alarmsOnDate(dayDetailKey.value))
+
+function openDayDetail(cell) {
+  dayDetailKey.value = cell.key
+  dayDetailVisible.value = true
+}
+
+async function toggleDayAlarm(a, v) {
+  await SetAlarmsEnabled([a.id], !!v)
+  refresh()
+}
+
+async function removeDayAlarm(a) {
+  try {
+    await ElMessageBox.confirm(`删除闹钟「${a.title || a.time}」？`, '删除', { type: 'warning' })
+  } catch (e) { return }
+  await DeleteAlarms([a.id])
+  refresh()
+  ElMessage.success('已删除')
+}
+
+function editDayAlarm(a) {
+  dayDetailVisible.value = false
+  holidayVisible.value = false
+  openEditor(a)
+}
+
+function addAlarmOnDay() {
+  const key = dayDetailKey.value
+  dayDetailVisible.value = false
+  holidayVisible.value = false
+  openEditor(null)
+  form.repeat = 'once'
+  form.dateDate = key
+}
+
+function cellClick(cell) {
+  if (!cell.inMonth) return
+  // 有闹钟的日期：先看当天清单（可一键关闭），空日期直接进新建
+  if (alarmsOnDate(cell.key).length) {
+    openDayDetail(cell)
+    return
+  }
+  holidayVisible.value = false
+  openEditor(null)
+  form.repeat = 'once'
+  form.dateDate = cell.key
+}
+
+// 当前月有官方数据年份的休/班标记；没有就跳过（如 2028 年未发布）
+async function ensureCalMarks() {
+  if (!holidayYears.value.includes(calY.value) || calMarks.year === calY.value) return
+  try {
+    const c = await GetHolidayCalendar(calY.value)
+    calMarks.year = calY.value
+    calMarks.holidays = c.holidays || {}
+    calMarks.workdays = c.workdays || {}
+  } catch (e) { /* 标记缺失不影响日历本体 */ }
+}
+
+function calStep(dir) {
+  let y = calY.value, m = calM.value + dir
+  if (m > 12) { m = 1; y++ }
+  if (m < 1) { m = 12; y-- }
+  calY.value = y
+  calM.value = m
+  ensureCalMarks()
+}
+
+function switchCalYear(y) {
+  if (calY.value === y) return
+  calY.value = y
+  // 跳到该年有假期的第一个月（有数据的话）
+  const list = holidayList.value.length && holidayList.value.some(h => h.start.startsWith(String(y)))
+    ? holidayList.value
+    : null
+  if (list) {
+    const nx = list.find(h => h.status !== 'past') || list[0]
+    if (nx) calM.value = Number(nx.start.slice(5, 7))
+  }
+  ensureCalMarks()
+}
+
+async function openHolidays() {
+  holidayVisible.value = true
+  try {
+    holidayYears.value = await GetHolidayYears()
+    // 默认停在当前年月（不跳到假期月）；下一个假期信息只在顶部横幅提示
+    const t = new Date()
+    calY.value = t.getFullYear()
+    calM.value = t.getMonth() + 1
+    const sorted = [...holidayYears.value].sort((a, b) => a - b)
+    let found = null
+    for (const y of sorted) {
+      const list = await GetHolidays(y)
+      const nx = list.find(h => h.status !== 'past')
+      if (nx) { found = nx; holidayList.value = list; break }
+    }
+    nextHolidayBanner.value = found
+    await ensureCalMarks()
+  } catch (e) {
+    ElMessage.error('加载放假安排失败：' + e)
+  }
+}
+
+// "1.1 - 1.3" 格式日期范围
+function holidayRange(h) {
+  const fmt = s => {
+    const [, m, d] = s.split('-')
+    return `${parseInt(m)}.${parseInt(d)}`
+  }
+  return h.start === h.end ? fmt(h.start) : `${fmt(h.start)} - ${fmt(h.end)}`
+}
+
+// ---------- 备忘录 ----------
+const memoVisible = ref(false)
+const memos = ref([])
+const memoSearch = ref('')
+const currentMemo = reactive({ id: '', content: '', createdAt: '', updatedAt: '' })
+const memoHint = ref('')
+let memoSaveTimer = null
+
+const filteredMemos = computed(() => {
+  const kw = memoSearch.value.trim().toLowerCase()
+  if (!kw) return memos.value
+  return memos.value.filter(n => (n.content || '').toLowerCase().includes(kw))
+})
+
+// 标题 = 内容首行（截 24 字）
+function memoTitle(n) {
+  const first = (n.content || '').split('\n')[0].trim()
+  if (!first) return '(无标题)'
+  return first.length > 24 ? first.slice(0, 24) + '…' : first
+}
+
+function fmtMemoTime(s) {
+  if (!s) return ''
+  // "2026-12-12 13:52:09" → "12-12 13:52"
+  const m = s.match(/^\d{4}-(\d{2}-\d{2}) (\d{2}:\d{2})/)
+  return m ? `${m[1]} ${m[2]}` : s
+}
+
+async function openMemo() {
+  memoVisible.value = true
+  await loadMemos()
+  // 默认选中最近编辑的一条（没有则进入空白新建态）
+  if (memos.value.length) openMemoItem(memos.value[0])
+  else resetCurrentMemo()
+}
+
+async function loadMemos() {
+  memos.value = (await GetNotes()) || []
+}
+
+function resetCurrentMemo() {
+  currentMemo.id = ''
+  currentMemo.content = ''
+  currentMemo.createdAt = ''
+  currentMemo.updatedAt = ''
+  memoHint.value = ''
+}
+
+function openMemoItem(n) {
+  flushMemoSave() // 切换前把未落盘的编辑保存掉
+  currentMemo.id = n.id
+  currentMemo.content = n.content
+  currentMemo.createdAt = n.createdAt
+  currentMemo.updatedAt = n.updatedAt
+  memoHint.value = ''
+}
+
+function newMemo() {
+  flushMemoSave()
+  resetCurrentMemo()
+  // 新建时清掉搜索过滤：新备忘还没有内容，必然不匹配关键词，不清就会被"藏"起来
+  memoSearch.value = ''
+}
+
+// 停止输入 600ms 自动保存；空内容不落库（避免产生一堆空备忘）
+function scheduleMemoSave() {
+  memoHint.value = '编辑中…'
+  clearTimeout(memoSaveTimer)
+  memoSaveTimer = setTimeout(saveCurrentMemo, 600)
+}
+
+async function saveCurrentMemo() {
+  clearTimeout(memoSaveTimer)
+  if (!currentMemo.content.trim()) return
+  try {
+    const saved = await SaveNote({ id: currentMemo.id, content: currentMemo.content })
+    currentMemo.id = saved.id
+    currentMemo.createdAt = saved.createdAt
+    currentMemo.updatedAt = saved.updatedAt
+    await loadMemos()
+    memoHint.value = '已自动保存 ' + (saved.updatedAt || '').slice(11, 19)
+  } catch (e) {
+    memoHint.value = '保存失败：' + e
+  }
+}
+
+function flushMemoSave() {
+  if (memoHint.value === '编辑中…') saveCurrentMemo()
+}
+
+async function delCurrentMemo() {
+  if (!currentMemo.id) return
+  try {
+    await ElMessageBox.confirm('确定删除这条备忘吗？', '删除', { type: 'warning' })
+  } catch (e) { return }
+  await DeleteNote(currentMemo.id)
+  resetCurrentMemo()
+  await loadMemos()
+  ElMessage.success('已删除')
+}
 
 const weekdayOptions = [
   { value: 1, label: '一' }, { value: 2, label: '二' }, { value: 3, label: '三' },
@@ -358,7 +806,40 @@ const editorVisible = ref(false)
 const genVisible = ref(false)
 const genLoading = ref(false)
 const settingsVisible = ref(false)
-const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '' })
+const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '', accentColor: '' })
+
+// ---------- 自定义主题色 ----------
+const accentPresets = [
+  '#007aff', '#00c7be', '#34c759', '#ff9500', '#ff3b30',
+  '#ff2d55', '#af52de', '#5e5ce6', '#8e8e93',
+]
+
+function hexToRgba(hex, a) {
+  let m = (hex || '').replace('#', '')
+  if (m.length === 3) m = m.split('').map(c => c + c).join('')
+  const n = parseInt(m, 16)
+  if (isNaN(n)) return 'transparent'
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
+}
+
+// 把自定义主题色注入 CSS 变量（内联样式优先级高于皮肤变量集；空=恢复皮肤默认）
+function applyAccent(color) {
+  const root = document.documentElement
+  if (color) {
+    root.style.setProperty('--accent', color)
+    root.style.setProperty('--accent-soft', hexToRgba(color, 0.14))
+    root.style.setProperty('--el-color-primary', color)
+  } else {
+    root.style.removeProperty('--accent')
+    root.style.removeProperty('--accent-soft')
+    root.style.removeProperty('--el-color-primary')
+  }
+}
+
+function onAccentPick(v) {
+  settings.accentColor = v || ''
+  applyAccent(settings.accentColor)
+}
 const autoStart = ref(false)
 const volumePct = ref(80)
 const enabledCount = computed(() => alarms.value.filter(a => a.enabled).length)
@@ -504,9 +985,11 @@ onMounted(async () => {
     settings.musicPath = s.musicPath || ''
     settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
     settings.alertBg = s.alertBg || ''
+    settings.accentColor = s.accentColor || ''
     volumePct.value = Math.round(settings.volume * 100)
   } catch (e) { /* 用默认皮肤 */ }
   applyTheme(settings.theme)
+  applyAccent(settings.accentColor)
   autoStart.value = await GetAutoStart().catch(() => false)
   await refresh()
   EventsOn('alarms:changed', refresh)
@@ -668,6 +1151,7 @@ async function openSettings() {
   settings.musicPath = s.musicPath || ''
   settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
   settings.alertBg = s.alertBg || ''
+  settings.accentColor = s.accentColor || ''
   volumePct.value = Math.round(settings.volume * 100)
   autoStart.value = await GetAutoStart().catch(() => false)
   settingsVisible.value = true
@@ -695,7 +1179,8 @@ async function pickAlertBg() {
 
 async function saveSettings() {
   settings.volume = volumePct.value / 100
-  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg })
+  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg, accentColor: settings.accentColor })
+  applyAccent(settings.accentColor)
   settingsVisible.value = false
   ElMessage.success('已保存')
 }
@@ -898,6 +1383,15 @@ async function confirmQuit() {
 .skin-dot:hover { transform: scale(1.12); }
 .skin-dot.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .skin-check { color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+/* 自定义主题色颜色盘：与皮肤圆点同尺寸圆形 */
+.skin-row :deep(.el-color-picker) { width: 34px; height: 34px; }
+.skin-row :deep(.el-color-picker__trigger) {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+}
+.skin-row :deep(.el-color-picker__color.is-null) { border-radius: 50%; }
+.skin-row :deep(.el-color-picker__color-inner) { border-radius: 50%; }
 
 .music-row { display: flex; align-items: center; gap: 8px; }
 .music-block { display: flex; flex-direction: column; gap: 8px; width: 100%; }
@@ -939,4 +1433,293 @@ async function confirmQuit() {
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ---- 放假安排（月历） ---- */
+.holiday-dialog-title { font-size: var(--fs-lg); font-weight: 700; color: var(--ink); }
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cal-nav { display: flex; align-items: center; gap: 10px; }
+.cal-nav-btn {
+  width: 30px; height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.cal-nav-btn:hover { background: var(--accent-soft); }
+.cal-ym { font-size: var(--fs-md); font-weight: 700; color: var(--ink); min-width: 96px; text-align: center; }
+.cal-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.cal-next b { font-size: var(--fs-md); }
+.cal-next-date { color: var(--ink-2); }
+.cal-next-count {
+  margin-left: auto;
+  font-weight: 800;
+  color: var(--accent);
+}
+.cal-next-count.live { color: var(--success); }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cal-wk {
+  text-align: center;
+  padding: 6px 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cal-wk.red { color: var(--danger); }
+.cal-cell {
+  position: relative;
+  min-height: 58px;
+  padding: 7px 8px 6px;
+  border-radius: var(--r-md);
+  background: var(--panel);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.cal-cell:hover { background: var(--accent-soft); }
+.cal-cell.out { opacity: 0.38; cursor: default; }
+.cal-cell.out:hover { background: var(--panel); }
+.cal-day {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.cal-cell.weekend .cal-day, .cal-cell.is-hol .cal-day { color: var(--danger); }
+.cal-lunar {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 节气/节日： accent 色突出 */
+.cal-cell.sub-fest .cal-lunar { color: var(--accent); font-weight: 700; }
+.cal-cell.is-hol { background: rgba(255, 59, 48, 0.06); }
+.cal-cell.is-work { background: var(--bg-deep); }
+.cal-badge {
+  position: absolute;
+  top: 4px; right: 4px;
+  width: 16px; height: 16px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  color: #fff;
+}
+.cal-badge.xiu { background: var(--danger); }
+.cal-badge.ban { background: #b6b9c2; }
+.cal-cell.is-today {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent) inset;
+}
+.cal-dot {
+  position: absolute;
+  bottom: 5px; left: 50%;
+  width: 5px; height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cal-legend {
+  display: flex;
+  gap: 18px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.cal-legend .lg { display: flex; align-items: center; gap: 5px; }
+.cal-legend i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; }
+.cal-legend .lg-xiu {
+  width: 15px; height: 15px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.cal-legend .lg-ban {
+  width: 15px; height: 15px;
+  border-radius: 4px;
+  background: #b6b9c2;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.cal-legend .lg-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cal-legend .lg-today {
+  width: 14px; height: 14px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1.5px var(--accent) inset;
+}
+
+/* ---- 当天闹钟清单 ---- */
+.day-detail-list { display: flex; flex-direction: column; gap: 10px; }
+.day-detail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--r-md);
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+}
+.day-detail-item.off { opacity: 0.55; }
+.dd-title { font-size: var(--fs-md); font-weight: 700; color: var(--ink); }
+.dd-meta { margin-top: 3px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--ink-2); }
+.dd-meta b { color: var(--accent); font-size: var(--fs-md); }
+.dd-badge {
+  font-size: var(--fs-xs);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--border);
+  color: var(--ink-2);
+}
+.dd-off-tag { color: var(--danger); font-size: var(--fs-xs); }
+.dd-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.dd-btn {
+  width: 26px; height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: var(--border);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+.dd-btn:hover { background: var(--accent); color: #fff; }
+.dd-btn.red:hover { background: var(--danger); }
+
+/* ---- 备忘录 ---- */
+.memo-dialog-title { font-size: var(--fs-lg); font-weight: 700; color: var(--ink); }
+.memo-wrap {
+  display: flex;
+  gap: 0;
+  height: 480px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.memo-side {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+.memo-side-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+}
+.memo-search {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--panel-solid);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+.memo-add {
+  width: 30px; height: 30px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+.memo-add:hover { filter: brightness(1.1); }
+.memo-list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+.memo-item {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.memo-item:hover { background: var(--panel); }
+.memo-item.active { background: var(--accent-soft); }
+.memo-item-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memo-item.active .memo-item-title { color: var(--accent); }
+.memo-item-time { margin-top: 3px; font-size: var(--fs-xs); color: var(--ink-2); }
+.memo-list-empty {
+  padding: 26px 10px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+.memo-count {
+  padding: 8px 14px 10px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  border-top: 1px solid var(--border);
+}
+.memo-main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--panel-solid); }
+.memo-editor {
+  flex: 1;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 18px 20px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  font-family: inherit;
+}
+.memo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+.memo-hint { font-size: var(--fs-xs); color: var(--ink-2); }
 </style>

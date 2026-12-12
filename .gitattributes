@@ -1,0 +1,13 @@
+# 统一换行符：仓库与工作区一律 LF（Go/Vue/JS/JSON 在 Windows 下均正常工作）
+* text=auto eol=lf
+
+# Windows 批处理必须 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制资源不做任何转换
+*.png binary
+*.ico binary
+*.wav binary
+*.mp3 binary
+*.exe binary

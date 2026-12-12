@@ -4,15 +4,25 @@ import {main} from '../models';
 
 export function BatchGenerate(arg1:main.BatchGenReq):Promise<Array<main.Alarm>>;
 
-export function ChooseMusic():Promise<string>;
-
 export function ChooseAlertBg():Promise<string>;
+
+export function ChooseMusic():Promise<string>;
 
 export function DeleteAlarms(arg1:Array<string>):Promise<void>;
 
+export function DeleteNote(arg1:string):Promise<boolean>;
+
 export function GetAlarms():Promise<Array<main.Alarm>>;
 
+export function GetHolidayCalendar(arg1:number):Promise<main.HolidayCalendar>;
+
 export function GetAutoStart():Promise<boolean>;
+
+export function GetHolidayYears():Promise<Array<number>>;
+
+export function GetHolidays(arg1:number):Promise<Array<main.HolidayView>>;
+
+export function GetNotes():Promise<Array<main.Note>>;
 
 export function GetSettings():Promise<main.Settings>;
 
@@ -21,6 +31,8 @@ export function PreviewMusic(arg1:string):Promise<void>;
 export function QuitApp():Promise<void>;
 
 export function SaveAlarm(arg1:main.Alarm):Promise<main.Alarm>;
+
+export function SaveNote(arg1:main.Note):Promise<main.Note>;
 
 export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
 

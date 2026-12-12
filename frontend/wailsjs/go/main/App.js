@@ -6,24 +6,44 @@ export function BatchGenerate(arg1) {
   return window['go']['main']['App']['BatchGenerate'](arg1);
 }
 
-export function ChooseMusic() {
-  return window['go']['main']['App']['ChooseMusic']();
-}
-
 export function ChooseAlertBg() {
   return window['go']['main']['App']['ChooseAlertBg']();
+}
+
+export function ChooseMusic() {
+  return window['go']['main']['App']['ChooseMusic']();
 }
 
 export function DeleteAlarms(arg1) {
   return window['go']['main']['App']['DeleteAlarms'](arg1);
 }
 
+export function DeleteNote(arg1) {
+  return window['go']['main']['App']['DeleteNote'](arg1);
+}
+
 export function GetAlarms() {
   return window['go']['main']['App']['GetAlarms']();
 }
 
+export function GetHolidayCalendar(arg1) {
+  return window['go']['main']['App']['GetHolidayCalendar'](arg1);
+}
+
 export function GetAutoStart() {
   return window['go']['main']['App']['GetAutoStart']();
+}
+
+export function GetHolidayYears() {
+  return window['go']['main']['App']['GetHolidayYears']();
+}
+
+export function GetHolidays(arg1) {
+  return window['go']['main']['App']['GetHolidays'](arg1);
+}
+
+export function GetNotes() {
+  return window['go']['main']['App']['GetNotes']();
 }
 
 export function GetSettings() {
@@ -40,6 +60,10 @@ export function QuitApp() {
 
 export function SaveAlarm(arg1) {
   return window['go']['main']['App']['SaveAlarm'](arg1);
+}
+
+export function SaveNote(arg1) {
+  return window['go']['main']['App']['SaveNote'](arg1);
 }
 
 export function SaveSettings(arg1) {

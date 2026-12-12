@@ -88,6 +88,8 @@ func runAlert(args []string) {
 			a.Theme = kv[1]
 		case "bg":
 			a.BgPath = kv[1]
+		case "accent":
+			a.Accent = kv[1]
 		}
 	}
 	if a.Title == "" {

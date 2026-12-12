@@ -330,7 +330,8 @@ func (a *App) SpawnAlert(alarm Alarm) {
 			"--music="+music,
 			"--volume="+volume,
 			"--theme="+st.Theme,
-			"--bg="+bg)
+			"--bg="+bg,
+			"--accent="+st.AccentColor)
 		if err := cmd.Start(); err != nil {
 			runtime.LogErrorf(a.ctx, "启动提醒窗口失败: %v", err)
 			return
