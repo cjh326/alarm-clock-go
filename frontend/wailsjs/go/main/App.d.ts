@@ -52,6 +52,12 @@ export function QuitApp():Promise<void>;
 
 export function SaveAlarm(arg1:main.Alarm):Promise<main.Alarm>;
 
+export function DeleteCountdays(arg1:Array<string>):Promise<boolean>;
+
+export function GetCountdays():Promise<Array<main.Countday>>;
+
+export function SaveCountday(arg1:main.Countday):Promise<main.Countday>;
+
 export function SaveNote(arg1:main.Note):Promise<main.Note>;
 
 export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;

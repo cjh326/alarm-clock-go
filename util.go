@@ -3,9 +3,32 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"os"
 	"strconv"
 	"time"
 )
+
+// loadJSONFile 从文件读取 JSON 到 v；文件不存在/解析失败静默返回
+func loadJSONFile(path string, v interface{}) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(b, v)
+}
+
+// writeJSONFileAtomic 原子写 JSON 文件（临时文件 + 改名，避免写一半崩溃损坏数据）
+func writeJSONFileAtomic(path string, v interface{}) {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0644); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
 
 func randSuffix() string {
 	b := make([]byte, 3)

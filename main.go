@@ -117,6 +117,8 @@ func runAlert(args []string) {
 			if _, err := fmt.Sscanf(kv[1], "%d", &n); err == nil {
 				a.SnoozeCount = n
 			}
+		case "nosnooze":
+			a.NoSnooze = true
 		}
 	}
 	if a.Title == "" {

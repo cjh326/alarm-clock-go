@@ -127,3 +127,26 @@ export namespace main {
 
 }
 
+
+export class Countday {
+  createdAt: string;
+  date: string;
+  id: string;
+  pinned: boolean;
+  repeatYearly: boolean;
+  title: string;
+
+  static createFrom(source: any = {}) {
+    return new Countday(source);
+  }
+
+  constructor(source: any = {}) {
+    if ('string' === typeof source) source = JSON.parse(source);
+    this.createdAt = source["createdAt"];
+    this.date = source["date"];
+    this.id = source["id"];
+    this.pinned = source["pinned"];
+    this.repeatYearly = source["repeatYearly"];
+    this.title = source["title"];
+  }
+}

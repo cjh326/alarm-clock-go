@@ -436,6 +436,10 @@ func (a *App) spawnAlert(alarm Alarm, snoozeCount int) {
 			"--snooze="+fmt.Sprintf("%d", snoozeMin),
 			"--snoozemax="+fmt.Sprintf("%d", st.SnoozeMax),
 			"--snoozecount="+fmt.Sprintf("%d", snoozeCount))
+		// 无贪睡：全局开关开启，或倒数日提醒（ID 以 cntd- 开头，本就是一次性通知）→ 不显示「再睡」按钮
+		if st.SnoozeOff || strings.HasPrefix(alarm.ID, "cntd-") {
+			cmd.Args = append(cmd.Args, "--nosnooze")
+		}
 		if err := cmd.Start(); err != nil {
 			runtime.LogErrorf(a.ctx, "启动提醒窗口失败: %v", err)
 			return

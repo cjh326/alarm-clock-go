@@ -76,6 +76,14 @@
             <line x1="12" y1="12" x2="17" y2="12"/>
           </svg>
         </button>
+        <button class="icon-btn no-drag" title="倒数日" @click="openCdday">
+          <!-- 旗标 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <line x1="6" y1="21" x2="6" y2="4"/>
+            <path d="M6 4h11l-2.5 3.5L17 11H6"/>
+          </svg>
+        </button>
         <button class="icon-btn no-drag" title="触发记录" @click="openHistory">
           <!-- 时钟回溯 SVG -->
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -408,42 +416,6 @@
       <div class="settings-group">
         <div class="group-title">可靠性与贪睡</div>
         <div class="row-card">
-          <span class="row-label">睡眠唤醒与补响</span>
-          <div class="vol-row">
-            <el-switch v-model="settings.wakeEnabled" />
-            <button class="pill-btn ghost" @click="doDetectWake">检测</button>
-          </div>
-        </div>
-        <div class="row-card">
-          <span class="row-note">
-            开启后电脑睡眠时会在闹钟时刻自动唤醒并响铃；唤醒后 30 分钟内错过的闹钟也会补响。默认关闭（需系统允许该应用唤醒计时器）。点「检测」直接给结论。
-          </span>
-        </div>
-        <div class="row-card">
-          <span class="row-label">贪睡间隔</span>
-          <div class="vol-row">
-            <el-input-number v-model="settings.snoozeMin" :min="1" :max="30" size="small" style="width: 90px" />
-            <span class="vol-text">分钟</span>
-          </div>
-        </div>
-        <div class="row-card">
-          <span class="row-label">贪睡次数上限</span>
-          <div class="vol-row">
-            <el-input-number v-model="settings.snoozeMax" :min="0" :max="20" size="small" style="width: 90px" />
-            <span class="vol-text" v-if="settings.snoozeMax > 0">次后不再贪睡</span>
-            <span class="vol-text" v-else>不限次数</span>
-          </div>
-        </div>
-        <div class="row-card">
-          <span class="row-label">响铃自动停</span>
-          <div class="vol-row">
-            <el-switch v-model="autoStopOn" />
-            <el-input-number v-if="autoStopOn" v-model="autoStopMin" :min="1" :max="60" size="small" style="width: 90px" />
-            <span class="vol-text" v-if="autoStopOn">分钟后停</span>
-            <span class="vol-text" v-else>不限时长</span>
-          </div>
-        </div>
-        <div class="row-card">
           <span class="row-label">最小化时桌面挂件</span>
           <el-switch v-model="settings.cdWidgetOn" />
         </div>
@@ -652,6 +624,75 @@
         </section>
       </div>
     </el-dialog>
+
+    <!-- 倒数日 -->
+    <el-dialog v-model="cdDayVisible" width="640px" top="8vh" destroy-on-close>
+      <template #header>
+        <span class="memo-dialog-title">倒数日</span>
+      </template>
+      <div class="cdday-wrap">
+        <div class="cdday-toolbar">
+          <div class="seg">
+            <button class="seg-item" :class="{ active: cddayFilter === 'all' }" @click="cddayFilter = 'all'">全部</button>
+            <button class="seg-item" :class="{ active: cddayFilter === 'future' }" @click="cddayFilter = 'future'">即将到来</button>
+            <button class="seg-item" :class="{ active: cddayFilter === 'past' }" @click="cddayFilter = 'past'">已过去</button>
+          </div>
+          <button class="primary-btn" @click="openCddayEditor()">＋ 新建</button>
+        </div>
+        <div class="cdday-list">
+          <div v-for="c in filteredCountdays" :key="c.id" class="cdday-card"
+               :class="{ past: cddayDays(c) < 0, pinned: c.pinned }">
+            <div class="cdday-main" @click="openCddayEditor(c)">
+              <div class="cdday-title">
+                <span v-if="c.pinned" class="cdday-pin">📌</span>
+                {{ c.title }}
+                <span v-if="c.repeatYearly" class="cdday-yearly">每年</span>
+              </div>
+              <div class="cdday-date">{{ cddayDisplayDate(c) }}</div>
+            </div>
+            <div class="cdday-num" @click="openCddayEditor(c)">
+              <template v-if="cddayDays(c) === 0"><b class="today">今天</b></template>
+              <template v-else-if="cddayDays(c) > 0">还有 <b>{{ cddayDays(c) }}</b> 天</template>
+              <template v-else>已 <b>{{ -cddayDays(c) }}</b> 天</template>
+            </div>
+            <div class="cdday-acts">
+              <button class="cdday-act" :title="c.pinned ? '取消置顶' : '置顶'" @click="toggleCddayPin(c)">{{ c.pinned ? '已置顶' : '置顶' }}</button>
+              <button class="cdday-act danger" @click="delCdday(c)">删除</button>
+            </div>
+          </div>
+          <div v-if="!filteredCountdays.length" class="cdday-empty">
+            {{ countdays.length ? '该筛选下没有条目' : '还没有倒数日，把重要的日子记下来吧' }}
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 倒数日 编辑 -->
+    <el-dialog v-model="cddayEditVisible" width="420px" top="14vh" destroy-on-close append-to-body>
+      <template #header>
+        <span class="memo-dialog-title">{{ cddayForm.id ? '编辑倒数日' : '新建倒数日' }}</span>
+      </template>
+      <el-form label-width="76px" label-position="left">
+        <el-form-item label="标题">
+          <el-input v-model="cddayForm.title" maxlength="30" placeholder="如 老婆生日 / 项目上线" />
+        </el-form-item>
+        <el-form-item label="日期">
+          <el-date-picker v-model="cddayForm.date" type="date" value-format="YYYY-MM-DD"
+                          :clearable="false" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="每年重复">
+          <el-switch v-model="cddayForm.repeatYearly" />
+          <span class="row-note" style="margin-left: 10px">生日 / 纪念日开启后自动按最近的周年计算天数</span>
+        </el-form-item>
+        <el-form-item label="置顶">
+          <el-switch v-model="cddayForm.pinned" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="cddayEditVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveCdday">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -663,6 +704,7 @@ import {
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, ChooseAlertBg, TestAlert,
   GetAutoStart, SetAutoStart, QuitApp, PreviewMusic, StopPreview,
   GetHolidayYears, GetHolidays, GetHolidayCalendar, GetNotes, SaveNote, DeleteNote,
+  GetCountdays, SaveCountday, DeleteCountdays,
   StartCountdown, CancelCountdown, ListCountdowns, ShowCdWidget, HideCdWidget, ExportBackup, ImportBackup,
   GetHistory, ClearHistory, DetectWakeSupport,
 } from '../wailsjs/go/main/App'
@@ -1109,17 +1151,86 @@ const editorVisible = ref(false)
 const genVisible = ref(false)
 const genLoading = ref(false)
 const settingsVisible = ref(false)
-const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '', accentColor: '', wakeEnabled: false, autoStopMin: 3, cdWidgetOn: true, cdWidgetAlwaysOn: false, snoozeMin: 5, snoozeMax: 0 })
+const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '', accentColor: '', wakeEnabled: false, autoStopMin: 3, cdWidgetOn: true, cdWidgetAlwaysOn: false, snoozeMin: 5, snoozeMax: 0, snoozeOff: false })
 
-// 响铃自动停：开关与分钟数拆成正负语义（开=N 分钟，关=-1 不限）
-const autoStopOn = computed({
-  get: () => settings.autoStopMin > 0,
-  set: v => { settings.autoStopMin = v ? (settings.autoStopMin > 0 ? settings.autoStopMin : 3) : -1 },
+// ---------- 倒数日 ----------
+const cdDayVisible = ref(false)
+const countdays = ref([])
+const cddayFilter = ref('all') // all / future / past
+const cddayEditVisible = ref(false)
+const cddayForm = reactive({ id: '', title: '', date: '', repeatYearly: false, pinned: false })
+const weekCN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+// cddayDays 距今天数（周年已折算）：今天=0，未来正数，已过去负数
+function cddayDays(c) {
+  const t = new Date(); t.setHours(0, 0, 0, 0)
+  let d = new Date(c.date + 'T00:00:00')
+  if (isNaN(d.getTime())) return 0
+  if (c.repeatYearly) {
+    d = new Date(t.getFullYear(), d.getMonth(), d.getDate())
+    if (d < t) d.setFullYear(t.getFullYear() + 1)
+  }
+  return Math.round((d - t) / 86400000)
+}
+
+// cddayDisplayDate 目标日期显示文案（周年折算后）："2027-10-11 周一"
+function cddayDisplayDate(c) {
+  const days = cddayDays(c)
+  const d = new Date(); d.setDate(d.getDate() + days)
+  const y = c.repeatYearly ? d.getFullYear() + '-' : ''
+  const ds = `${y}${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return `${ds} ${weekCN[d.getDay()]}`
+}
+
+const filteredCountdays = computed(() => {
+  // 后端已按 置顶→未来→已过去 排好，这里只做筛选
+  if (cddayFilter.value === 'future') return countdays.value.filter(c => cddayDays(c) >= 0)
+  if (cddayFilter.value === 'past') return countdays.value.filter(c => cddayDays(c) < 0)
+  return countdays.value
 })
-const autoStopMin = computed({
-  get: () => Math.max(1, settings.autoStopMin || 3),
-  set: v => { if (v >= 1) settings.autoStopMin = Math.round(v) },
-})
+
+async function loadCountdays() {
+  try { countdays.value = (await GetCountdays()) || [] } catch (e) { /* 忽略 */ }
+}
+
+async function openCdday() {
+  cdDayVisible.value = true
+  await loadCountdays()
+}
+
+function openCddayEditor(c) {
+  if (c) {
+    Object.assign(cddayForm, { id: c.id, title: c.title, date: c.date, repeatYearly: !!c.repeatYearly, pinned: !!c.pinned })
+  } else {
+    const t = new Date()
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+    Object.assign(cddayForm, { id: '', title: '', date: today, repeatYearly: false, pinned: false })
+  }
+  cddayEditVisible.value = true
+}
+
+async function saveCdday() {
+  if (!cddayForm.title.trim()) { ElMessage.warning('标题不能为空'); return }
+  if (!cddayForm.date) { ElMessage.warning('请选择日期'); return }
+  await SaveCountday({ ...cddayForm, title: cddayForm.title.trim() })
+  cddayEditVisible.value = false
+  await loadCountdays()
+  ElMessage.success('已保存')
+}
+
+async function toggleCddayPin(c) {
+  await SaveCountday({ ...c, pinned: !c.pinned })
+  await loadCountdays()
+}
+
+async function delCdday(c) {
+  try {
+    await ElMessageBox.confirm(`确定删除「${c.title}」吗？`, '删除倒数日', { type: 'warning' })
+  } catch (e) { return }
+  await DeleteCountdays([c.id])
+  await loadCountdays()
+  ElMessage.success('已删除')
+}
 
 // ---------- 自定义主题色 ----------
 const accentPresets = [
@@ -1316,6 +1427,7 @@ onMounted(async () => {
     settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
     settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
     settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
+    settings.snoozeOff = !!s.snoozeOff
     volumePct.value = Math.round(settings.volume * 100)
   } catch (e) { /* 用默认皮肤 */ }
   applyTheme(settings.theme)
@@ -1504,6 +1616,7 @@ async function openSettings() {
   settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
   settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
   settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
+  settings.snoozeOff = !!s.snoozeOff
   volumePct.value = Math.round(settings.volume * 100)
   autoStart.value = await GetAutoStart().catch(() => false)
   settingsVisible.value = true
@@ -1531,18 +1644,14 @@ async function pickAlertBg() {
 
 async function saveSettings() {
   settings.volume = volumePct.value / 100
-  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg, accentColor: settings.accentColor, wakeEnabled: settings.wakeEnabled, autoStopMin: settings.autoStopMin, cdWidgetOn: settings.cdWidgetOn, cdWidgetAlwaysOn: settings.cdWidgetAlwaysOn, snoozeMin: settings.snoozeMin, snoozeMax: settings.snoozeMax })
+  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg, accentColor: settings.accentColor, wakeEnabled: settings.wakeEnabled, autoStopMin: settings.autoStopMin, cdWidgetOn: settings.cdWidgetOn, cdWidgetAlwaysOn: settings.cdWidgetAlwaysOn, snoozeMin: settings.snoozeMin, snoozeMax: settings.snoozeMax, snoozeOff: settings.snoozeOff })
   applyAccent(settings.accentColor)
   settingsVisible.value = false
   ElMessage.success('已保存')
 }
 
 // ---------- 唤醒自检 ----------
-async function doDetectWake() {
-  ElMessage.info('正在检测系统唤醒计时器设置…')
-  const msg = await DetectWakeSupport().catch(() => '检测失败')
-  ElMessageBox.alert(msg, '唤醒能力检测结果', { confirmButtonText: '知道了', roundButton: true }).catch(() => {})
-}
+// 设置面板已移除唤醒开关与检测入口；DetectWakeSupport 绑定保留备用
 
 // ---------- 触发记录 ----------
 const histVisible = ref(false)
@@ -1606,6 +1715,7 @@ async function doImportBackup() {
       settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
       settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
       settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
+      settings.snoozeOff = !!s.snoozeOff
       volumePct.value = Math.round(settings.volume * 100)
       applyTheme(settings.theme)
       applyAccent(settings.accentColor)
@@ -2359,4 +2469,72 @@ async function confirmQuit() {
   border-top: 1px solid var(--border);
 }
 .memo-hint { font-size: var(--fs-xs); color: var(--ink-2); }
+
+/* ---- 倒数日 ---- */
+.cdday-wrap { display: flex; flex-direction: column; min-height: 320px; }
+.cdday-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cdday-list { display: flex; flex-direction: column; gap: 10px; }
+.cdday-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.cdday-card:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06); }
+.cdday-card.pinned { border-color: var(--accent); }
+.cdday-card.past { opacity: 0.62; }
+.cdday-main { flex: 1; min-width: 0; cursor: pointer; }
+.cdday-title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cdday-pin { margin-right: 2px; }
+.cdday-yearly {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cdday-date { font-size: var(--fs-xs); color: var(--ink-2); margin-top: 4px; }
+.cdday-num { font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.cdday-num b { font-size: 22px; font-weight: 800; color: var(--accent); margin: 0 2px; }
+.cdday-num b.today { font-size: var(--fs-lg); }
+.cdday-acts { display: flex; flex-direction: column; gap: 4px; }
+.cdday-act {
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.cdday-act:hover { background: var(--accent-soft); color: var(--accent); }
+.cdday-act.danger:hover { background: rgba(255, 59, 48, 0.1); color: var(--danger); }
+.cdday-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
 </style>

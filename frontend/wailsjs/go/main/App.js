@@ -102,6 +102,18 @@ export function SaveAlarm(arg1) {
   return window['go']['main']['App']['SaveAlarm'](arg1);
 }
 
+export function DeleteCountdays(arg1) {
+  return window['go']['main']['App']['DeleteCountdays'](arg1);
+}
+
+export function GetCountdays() {
+  return window['go']['main']['App']['GetCountdays']();
+}
+
+export function SaveCountday(arg1) {
+  return window['go']['main']['App']['SaveCountday'](arg1);
+}
+
 export function SaveNote(arg1) {
   return window['go']['main']['App']['SaveNote'](arg1);
 }

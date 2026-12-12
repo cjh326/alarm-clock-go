@@ -16,12 +16,13 @@ import (
 
 // backupData 备份文件内容（单文件 JSON，人类可读，导入即整体替换）
 type backupData struct {
-	Version    int       `json:"version"` // 备份格式版本，当前 1
-	App        string    `json:"app"`
-	ExportedAt string    `json:"exportedAt"`
-	Alarms     []Alarm   `json:"alarms"`
-	Settings   *Settings `json:"settings,omitempty"`
-	Notes      []Note    `json:"notes"`
+	Version   int         `json:"version"` // 备份格式版本，当前 1
+	App       string      `json:"app"`
+	ExportedAt string     `json:"exportedAt"`
+	Alarms    []Alarm     `json:"alarms"`
+	Settings  *Settings   `json:"settings,omitempty"`
+	Notes     []Note      `json:"notes"`
+	Countdays []Countday  `json:"countdays,omitempty"` // 倒数日（版本兼容：旧备份无此字段）
 }
 
 const backupVersion = 1
@@ -62,6 +63,8 @@ func (a *App) collectBackup() backupData {
 	copy(alarms, s.alarms)
 	notes := make([]Note, len(s.notes))
 	copy(notes, s.notes)
+	countdays := make([]Countday, len(s.countdays))
+	copy(countdays, s.countdays)
 	st := s.settings
 	s.mu.Unlock()
 	return backupData{
@@ -71,6 +74,7 @@ func (a *App) collectBackup() backupData {
 		Alarms:     alarms,
 		Settings:   &st,
 		Notes:      notes,
+		Countdays:  countdays,
 	}
 }
 
@@ -165,6 +169,10 @@ func (a *App) ImportBackup() (string, error) {
 	if data.Notes != nil {
 		s.notes = data.Notes
 		s.saveNotesLocked()
+	}
+	if data.Countdays != nil {
+		s.countdays = data.Countdays
+		s.saveCountdaysLocked()
 	}
 	s.mu.Unlock()
 

@@ -13,10 +13,11 @@ type Scheduler struct {
 	store     *Store
 	app       *App
 	lastCheck time.Time // 上次检查时刻；检测时钟跳跃（睡眠恢复）用
+	cdAlerted map[string]string // 倒数日提醒去重：id -> 已提醒的日期 "2006-01-02"
 }
 
 func NewScheduler(store *Store, app *App) *Scheduler {
-	return &Scheduler{store: store, app: app}
+	return &Scheduler{store: store, app: app, cdAlerted: map[string]string{}}
 }
 
 func (s *Scheduler) Run() {
@@ -36,6 +37,9 @@ func (s *Scheduler) check(now time.Time) {
 
 	// 处理挂件/弹框等子进程发来的倒计时命令（取消 / 再来 N 分钟）
 	s.app.processCdCmds()
+
+	// 倒数日当天提醒：每天提醒一次（软件当天任意时段运行到就会弹）
+	s.checkCountdays(now)
 
 	changed := false
 	for _, a := range s.store.List() {
@@ -97,5 +101,25 @@ func (s *Scheduler) catchUpMissed(now time.Time) {
 	}
 	if changed && s.app.ctx != nil {
 		runtime.EventsEmit(s.app.ctx, "alarms:changed")
+	}
+}
+
+// checkCountdays 倒数日当天提醒：目标日（周年折算后）= 今天且今天没提醒过 → 弹框 + 记历史
+func (s *Scheduler) checkCountdays(now time.Time) {
+	today := now.Format("2006-01-02")
+	for _, c := range s.store.ListCountdays() {
+		if countdayDaysUntil(c, now) != 0 {
+			continue
+		}
+		if s.cdAlerted[c.ID] == today {
+			continue // 今天已经提醒过
+		}
+		s.cdAlerted[c.ID] = today
+		s.store.AppendHistory("countday", c.Title, "今天是一个重要的日子", now)
+		s.app.SpawnAlert(Alarm{
+			ID:    "cntd-" + c.ID + "-" + today,
+			Title: "📅 " + c.Title,
+			Note:  "今天是「" + c.Title + "」的日子！",
+		})
 	}
 }

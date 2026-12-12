@@ -33,6 +33,7 @@ type alertParams struct {
 	SnoozeMin   int    // 贪睡间隔分钟（0 视为 5）
 	SnoozeMax   int    // 贪睡次数上限；0=不限
 	SnoozeCount int    // 已贪睡次数（贪睡重排时主进程传入）
+	NoSnooze    bool   // 禁用贪睡（倒数日等一次性提醒：不显示「再睡」按钮）
 }
 
 // AlertController 暴露给提醒窗口前端的绑定
@@ -89,9 +90,11 @@ func (c *AlertController) Info() map[string]string {
 	if snoozeMin <= 0 {
 		snoozeMin = 5
 	}
-	// 剩余可用贪睡次数：-1=不限；0=已用完
+	// 剩余可用贪睡次数：-1=不限；0=已用完/禁用
 	snoozeLeft := -1
-	if c.params.SnoozeMax > 0 {
+	if c.params.NoSnooze {
+		snoozeLeft = 0
+	} else if c.params.SnoozeMax > 0 {
 		snoozeLeft = c.params.SnoozeMax - c.params.SnoozeCount
 		if snoozeLeft < 0 {
 			snoozeLeft = 0

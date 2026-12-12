@@ -26,7 +26,6 @@
       <div class="alert-date">{{ date }}</div>
 
       <div class="alert-actions">
-        <button v-if="snoozeLeft !== 0" class="alert-snooze" @click="snooze">再睡 {{ snoozeMin }} 分钟</button>
         <button class="alert-close" @click="quit">我知道了</button>
       </div>
     </div>
@@ -34,27 +33,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 
 // 直接走 window.go 桥（wails 绑定生成器只为 App 生成文件，AlertController 手动调）
 const ctl = () => window.go.main.AlertController
 const Info = () => ctl().Info()
 const Quit = () => ctl().Quit()
 const Ready = () => ctl().Ready()
-const Snooze = () => ctl().Snooze()
 
-// 贪睡：写请求后关窗，5 分钟后主进程重新弹框（可连点）
-function snooze() {
-  try { Snooze() } catch (e) { Quit() }
-}
-
-const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '', accent: '', snoozeMin: '5', snoozeLeft: '-1' })
-const snoozeMin = computed(() => parseInt(info.value.snoozeMin) || 5)
-// 剩余可用贪睡次数：-1=不限；0=已用完（隐藏按钮）
-const snoozeLeft = computed(() => {
-  const n = parseInt(info.value.snoozeLeft)
-  return isNaN(n) ? -1 : n
-})
+const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '', accent: '' })
 const bg = ref('')
 const bgFailed = ref(false)
 const bgLoaded = ref(false)
@@ -259,22 +246,4 @@ function quit() {
 }
 .alert-close:hover  { filter: brightness(1.08); }
 .alert-close:active { transform: scale(0.96); }
-
-.alert-snooze {
-  padding: 10px 40px;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  color: var(--ink, #1c1c1e);
-  background: transparent;
-  border: 1.5px solid var(--border, rgba(60, 60, 67, 0.26));
-  border-radius: 999px;
-  cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-.alert-snooze:hover { background: var(--accent-soft, rgba(0, 122, 255, 0.1)); }
-.alert-snooze:active { transform: scale(0.96); }
-/* 有背景图时贪睡按钮也用白字保证可读 */
-.has-bg .alert-snooze { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
-.has-bg .alert-snooze:hover { background: rgba(255, 255, 255, 0.15); }
 </style>

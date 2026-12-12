@@ -37,6 +37,7 @@ type Settings struct {
 	CdWidgetAlwaysOn bool    `json:"cdWidgetAlwaysOn"` // 倒计时进行中挂件常驻桌面（主界面在前台也显示；默认关）
 	SnoozeMin        int     `json:"snoozeMin"`        // 贪睡间隔分钟（默认 5）
 	SnoozeMax        int     `json:"snoozeMax"`        // 贪睡次数上限；0=不限
+	SnoozeOff        bool    `json:"snoozeOff"`        // 无贪睡模式：所有弹框不显示「再睡」按钮（倒数日提醒本就强制无贪睡）
 }
 
 // Store JSON 文件存储（线程安全）
@@ -47,6 +48,7 @@ type Store struct {
 	settings Settings
 	notes    []Note // 备忘录
 	history  []HistEntry
+	countdays []Countday // 倒数日
 }
 
 // HistEntry 触发历史记录（闹钟响铃/补响/假日跳过/贪睡/倒计时结束）
@@ -103,6 +105,7 @@ func NewStore() (*Store, error) {
 	s.loadSettings()
 	s.loadNotes()
 	s.loadHistory()
+	s.loadCountdays()
 	return s, nil
 }
 
