@@ -1298,6 +1298,10 @@ const tagOptions = computed(() => {
   }
   return [...set]
 })
+// 标签被移除/清空后，残留的筛选会把整个列表滤空且标签栏已隐藏（无提示）→ 自动复位
+watch(tagOptions, (opts) => {
+  if (tagFilter.value && !opts.includes(tagFilter.value)) tagFilter.value = ''
+})
 const filteredAlarms = computed(() => {
   let arr = alarms.value
   if (tagFilter.value) arr = arr.filter(a => a.tag === tagFilter.value)

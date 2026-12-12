@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -98,4 +99,20 @@ func isWorkday(now time.Time) bool {
 	}
 	wd := int(now.Weekday())
 	return wd >= 1 && wd <= 5
+}
+
+// webviewEnvDir 为辅助进程（弹框/挂件）生成独立的 WebView2 用户数据目录。
+// 主进程与子进程共用同一 user data folder 会触发 WebView2 多进程锁冲突，
+// 表现为白屏 / "The WebView2 process crashed" / Cross-process hang；
+// 隔离后即使某个子进程缓存损坏，也只影响它自己的目录，主窗口不受牵连。
+func webviewEnvDir(name string) string {
+	if cfg, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(cfg, "定时闹钟GO", "wv-"+name)
+	}
+	return filepath.Join(dataDir(), "wv-"+name)
+}
+
+// childWebviewEnv 追加独立缓存目录的环境变量（在继承父进程环境的基础上覆盖）
+func childWebviewEnv(name string) []string {
+	return append(os.Environ(), "WEBVIEW2_USER_DATA_FOLDER="+webviewEnvDir(name))
 }

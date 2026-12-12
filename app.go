@@ -440,6 +440,7 @@ func (a *App) spawnAlert(alarm Alarm, snoozeCount int) {
 		if st.SnoozeOff || strings.HasPrefix(alarm.ID, "cntd-") {
 			cmd.Args = append(cmd.Args, "--nosnooze")
 		}
+		cmd.Env = childWebviewEnv("alert") // 独立 WebView2 缓存，避免与主进程锁冲突
 		if err := cmd.Start(); err != nil {
 			runtime.LogErrorf(a.ctx, "启动提醒窗口失败: %v", err)
 			return
@@ -722,6 +723,7 @@ func (a *App) ShowCdWidget() {
 		args = append(args, "--accent="+accent)
 	}
 	cmd := exec.Command(exe, args...)
+	cmd.Env = childWebviewEnv("cdwidget") // 独立 WebView2 缓存，避免与主进程锁冲突
 	if err := cmd.Start(); err != nil {
 		return
 	}
