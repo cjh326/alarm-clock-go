@@ -134,6 +134,7 @@
           ref="tableRef"
           :data="filteredAlarms"
           height="100%"
+          :row-class-name="alarmRowClass"
           @selection-change="onSelectionChange"
           empty-text="还没有闹钟，点右上角「＋ 新建」或「批量生成」"
           class="ios-table"
@@ -141,10 +142,15 @@
           <el-table-column type="selection" width="46" />
           <el-table-column label="时间" width="120">
             <template #default="{ row }">
-              <span class="time-text">{{ row.time }}</span>
+              <span class="time-text" :class="timeClass(row)">{{ row.time }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip />
+          <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="title-text">{{ row.title || '闹钟' }}</span>
+              <span v-if="isNextAlarm(row)" class="next-badge">即将</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="note" label="备注" min-width="170" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="note-text">{{ row.note || '—' }}</span>
@@ -1306,8 +1312,117 @@ const filteredAlarms = computed(() => {
       (a.date || '').includes(q) ||
       (a.tag || '').toLowerCase().includes(q))
   }
-  return arr
+  // 排序：已过去/停用（灰）→ 下一个即将触发（红，定位）→ 其余未来，各段内保持原顺序
+  const out = [...arr]
+  const rank = (a) => (isNextAlarm(a) ? 1 : (isGreyRow(a) ? 0 : 2))
+  out.sort((x, y) => rank(x) - rank(y))
+  return out
 })
+
+// ---- 下一个闹钟：即将触发定位与灰显 ----
+const nowTick = ref(Date.now()) // 定时刷新，让"下一个/已过去"随时间流动
+setInterval(() => { nowTick.value = Date.now() }, 20000)
+
+// 最近新增/修改过的闹钟：8 秒内加强显示（新增或编辑保存后调用）
+const recentIds = ref(new Set())
+let recentTimer = null
+function markRecent(ids) {
+  const s = new Set(recentIds.value)
+  for (const id of ids) if (id) s.add(id)
+  recentIds.value = s
+  if (recentTimer) clearTimeout(recentTimer)
+  recentTimer = setTimeout(() => { recentIds.value = new Set() }, 8000)
+}
+
+function isWorkdayDate(d) {
+  const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const hasData = calMarks.year === d.getFullYear() &&
+    (Object.keys(calMarks.holidays).length > 0 || Object.keys(calMarks.workdays).length > 0)
+  if (hasData) {
+    if (calMarks.holidays[key]) return false   // 法定假日不响
+    if (calMarks.workdays[key]) return true    // 调休补班日响
+  }
+  const wd = d.getDay()
+  return wd >= 1 && wd <= 5 // 无官方数据年份退化为周一~五
+}
+
+// 某闹钟下一次触发时刻；不启用/永不触发返回 null
+function nextOccurrence(a, now) {
+  if (!a.enabled) return null
+  const parts = (a.time || '08:00').split(':').map(Number)
+  if (parts.length < 2 || isNaN(parts[0])) return null
+  const [h, m] = parts
+  const mk = (d) => { const t = new Date(d); t.setHours(h, m, 0, 0); return t }
+  if (a.repeat === 'once') {
+    if (!a.date) return null
+    const t = mk(a.date + 'T00:00:00')
+    return t > now ? t : null
+  }
+  if (a.repeat === 'daily') {
+    let t = mk(now)
+    if (t <= now) t = new Date(t.getTime() + 86400000)
+    return t
+  }
+  if (a.repeat === 'workday') {
+    for (let i = 0; i < 370; i++) {
+      const d = new Date(now.getTime() + i * 86400000)
+      const t = mk(d)
+      if (t <= now) continue
+      if (isWorkdayDate(d)) return t
+    }
+    return null
+  }
+  if (a.repeat === 'weekly') {
+    const wd = new Set(a.weekdays || [])
+    for (let i = 0; i < 8; i++) {
+      const d = new Date(now.getTime() + i * 86400000)
+      if (!wd.has(d.getDay())) continue
+      const t = mk(d)
+      if (t > now) return t
+    }
+    return null
+  }
+  return null
+}
+
+// 全局最近一个要响的闹钟（启用中的）
+const nextAlarm = computed(() => {
+  const now = new Date(nowTick.value) // 依赖 nowTick：时间流动自动重算
+  let best = null, bestT = null
+  for (const a of alarms.value) {
+    const t = nextOccurrence(a, now)
+    if (t && (!bestT || t < bestT)) { best = a; bestT = t }
+  }
+  return best ? { id: best.id, at: bestT } : null
+})
+
+function isNextAlarm(row) {
+  return !!nextAlarm.value && row.id === nextAlarm.value.id && row.enabled
+}
+
+// 灰显判定：未启用，或下次触发已不在今天
+function isGreyRow(a) {
+  if (!a.enabled) return true
+  const t = nextOccurrence(a, new Date(nowTick.value))
+  if (!t) return true
+  const now = new Date(nowTick.value)
+  return t.getDate() !== now.getDate() || t.getMonth() !== now.getMonth()
+}
+
+// 行样式：下一个=红色定位；最近新增/修改=主题色加强；其余灰显条件
+function alarmRowClass({ row }) {
+  if (isNextAlarm(row)) return 'next-row'
+  if (recentIds.value.has(row.id)) return 'recent-row'
+  if (isGreyRow(row)) return 'past-row'
+  return ''
+}
+
+// 时间字样式：下一个=红色加强；停用或今天不再响=灰
+function timeClass(row) {
+  if (isNextAlarm(row)) return 'time-next'
+  if (isGreyRow(row)) return 'time-past'
+  return ''
+}
 
 // 铃声试听（设置与编辑弹窗共用一个播放状态）
 // 状态用乐观更新：点击立即翻转，即使后端调用挂起也不会卡死按钮
@@ -1434,6 +1549,7 @@ onMounted(async () => {
   applyAccent(settings.accentColor)
   autoStart.value = await GetAutoStart().catch(() => false)
   await refresh()
+  ensureCalMarks() // 预载当年休/班标记：工作日闹钟的「下一个」判定要用
   EventsOn('alarms:changed', refresh)
   // 倒计时：每秒轮询剩余时间；完成事件弹提示
   setInterval(pollCd, 1000)
@@ -1512,8 +1628,9 @@ async function saveEditor() {
   // 编辑模式或未攒列表 → 单个；新建且攒了多个 → 批量创建
   const times = (!form.id && form.timeList.length > 1) ? [...form.timeList] : [fmtHM(form.timeDate)]
   let n = 0
+  const savedIds = []
   for (const t of times) {
-    await SaveAlarm({
+    const saved = await SaveAlarm({
       id: times.length === 1 ? form.id : '',
       title: (form.title || '').replace('{time}', t).replace('{date}', form.dateDate || ''),
       note: form.note,
@@ -1525,8 +1642,10 @@ async function saveEditor() {
       musicPath: form.musicPath || '',
       tag: (form.tag || '').trim(),
     })
+    if (saved && saved.id) savedIds.push(saved.id)
     n++
   }
+  if (savedIds.length) markRecent(savedIds) // 刚新增/改过的在列表里加强显示 8 秒
   editorVisible.value = false
   ElMessage.success(n > 1 ? `已创建 ${n} 个闹钟` : '已保存')
   refresh()
@@ -1539,6 +1658,7 @@ async function pickAlarmMusic() {
 
 async function toggleOne(row, v) {
   await SetAlarmsEnabled([row.id], !!v)
+  markRecent([row.id])
   refresh()
 }
 
@@ -1914,6 +2034,41 @@ async function confirmQuit() {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
+}
+/* 下一个即将触发：红色定位（列表最醒目项） */
+.time-text.time-next {
+  font-size: 24px;
+  color: #e64545;
+  text-shadow: 0 0 14px rgba(230, 69, 69, 0.25);
+}
+:deep(.next-row .time-text) { color: #e64545; }
+:deep(.next-row .title-text) { color: #e64545; }
+:deep(.next-row td.el-table__cell) { background: rgba(230, 69, 69, 0.09) !important; }
+:deep(.next-row td.el-table__cell:first-child) {
+  box-shadow: inset 3px 0 0 #e64545;
+}
+.title-text { font-weight: 600; }
+.next-badge {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #e64545;
+  padding: 2px 9px;
+  border-radius: 999px;
+  letter-spacing: 1px;
+  vertical-align: middle;
+}
+/* 最近新增/修改过的：主题色短时加强 */
+:deep(.recent-row td.el-table__cell) { background: var(--accent-soft) !important; }
+:deep(.recent-row td.el-table__cell:first-child) {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+/* 已过去 / 未启用：灰显 */
+.time-text.time-past, :deep(.past-row .time-text) { color: var(--ink-3, #b9b9bf); }
+:deep(.past-row .title-text), :deep(.past-row .note-text), :deep(.past-row .repeat-tag) {
+  color: var(--ink-3, #b9b9bf);
+  background: transparent;
 }
 .note-text { color: var(--ink-2); font-size: var(--fs-sm); }
 .repeat-tag {
