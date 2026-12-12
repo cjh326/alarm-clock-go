@@ -4,39 +4,33 @@ import {main} from '../models';
 
 export function BatchGenerate(arg1:main.BatchGenReq):Promise<Array<main.Alarm>>;
 
+export function CancelCountdown(arg1:string):Promise<void>;
+
 export function ChooseAlertBg():Promise<string>;
 
 export function ChooseMusic():Promise<string>;
 
+export function ClearHistory():Promise<void>;
+
 export function DeleteAlarms(arg1:Array<string>):Promise<void>;
+
+export function DeleteCountdays(arg1:Array<string>):Promise<boolean>;
 
 export function DeleteNote(arg1:string):Promise<boolean>;
 
-export function GetAlarms():Promise<Array<main.Alarm>>;
-
-export function GetHistory(arg1:number):Promise<Array<any>>;
-
-export function ClearHistory():Promise<void>;
-
 export function DetectWakeSupport():Promise<string>;
-
-export function GetHolidayCalendar(arg1:number):Promise<main.HolidayCalendar>;
-
-export function CancelCountdown(arg1:string):Promise<void>;
-
-export function ListCountdowns():Promise<Array<any>>;
 
 export function ExportBackup():Promise<string>;
 
-export function ImportBackup():Promise<string>;
-
-export function ShowCdWidget():Promise<void>;
-
-export function HideCdWidget():Promise<void>;
-
-export function StartCountdown(arg1:number,arg2:string):Promise<string>;
+export function GetAlarms():Promise<Array<main.Alarm>>;
 
 export function GetAutoStart():Promise<boolean>;
+
+export function GetCountdays():Promise<Array<main.Countday>>;
+
+export function GetHistory(arg1:number):Promise<Array<main.HistEntry>>;
+
+export function GetHolidayCalendar(arg1:number):Promise<main.HolidayCalendar>;
 
 export function GetHolidayYears():Promise<Array<number>>;
 
@@ -46,15 +40,17 @@ export function GetNotes():Promise<Array<main.Note>>;
 
 export function GetSettings():Promise<main.Settings>;
 
+export function HideCdWidget():Promise<void>;
+
+export function ImportBackup():Promise<string>;
+
+export function ListCountdowns():Promise<Array<main.CdItemView>>;
+
 export function PreviewMusic(arg1:string):Promise<void>;
 
 export function QuitApp():Promise<void>;
 
 export function SaveAlarm(arg1:main.Alarm):Promise<main.Alarm>;
-
-export function DeleteCountdays(arg1:Array<string>):Promise<boolean>;
-
-export function GetCountdays():Promise<Array<main.Countday>>;
 
 export function SaveCountday(arg1:main.Countday):Promise<main.Countday>;
 
@@ -66,7 +62,11 @@ export function SetAlarmsEnabled(arg1:Array<string>,arg2:boolean):Promise<void>;
 
 export function SetAutoStart(arg1:boolean):Promise<void>;
 
+export function ShowCdWidget():Promise<void>;
+
 export function SpawnAlert(arg1:main.Alarm):Promise<void>;
+
+export function StartCountdown(arg1:number,arg2:string):Promise<string>;
 
 export function StopPreview():Promise<void>;
 

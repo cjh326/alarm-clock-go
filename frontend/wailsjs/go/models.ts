@@ -11,6 +11,7 @@ export namespace main {
 	    weekdays?: number[];
 	    lastFired?: string;
 	    musicPath?: string;
+	    tag?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Alarm(source);
@@ -28,6 +29,7 @@ export namespace main {
 	        this.weekdays = source["weekdays"];
 	        this.lastFired = source["lastFired"];
 	        this.musicPath = source["musicPath"];
+	        this.tag = source["tag"];
 	    }
 	}
 	export class BatchGenReq {
@@ -58,6 +60,78 @@ export namespace main {
 	        this.rangeEnd = source["rangeEnd"];
 	        this.intervalMin = source["intervalMin"];
 	        this.weekdays = source["weekdays"];
+	    }
+	}
+	export class CdItemView {
+	    id: string;
+	    title: string;
+	    end: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CdItemView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.end = source["end"];
+	        this.total = source["total"];
+	    }
+	}
+	export class Countday {
+	    id: string;
+	    title: string;
+	    date: string;
+	    repeatYearly: boolean;
+	    pinned: boolean;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Countday(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.date = source["date"];
+	        this.repeatYearly = source["repeatYearly"];
+	        this.pinned = source["pinned"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class HistEntry {
+	    time: string;
+	    kind: string;
+	    title: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.note = source["note"];
+	    }
+	}
+	export class HolidayCalendar {
+	    holidays: Record<string, string>;
+	    workdays: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new HolidayCalendar(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.holidays = source["holidays"];
+	        this.workdays = source["workdays"];
 	    }
 	}
 	export class HolidayView {
@@ -110,6 +184,11 @@ export namespace main {
 	    accentColor: string;
 	    wakeEnabled: boolean;
 	    autoStopMin: number;
+	    cdWidgetOn: boolean;
+	    cdWidgetAlwaysOn: boolean;
+	    snoozeMin: number;
+	    snoozeMax: number;
+	    snoozeOff: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -122,31 +201,15 @@ export namespace main {
 	        this.volume = source["volume"];
 	        this.alertBg = source["alertBg"];
 	        this.accentColor = source["accentColor"];
+	        this.wakeEnabled = source["wakeEnabled"];
+	        this.autoStopMin = source["autoStopMin"];
+	        this.cdWidgetOn = source["cdWidgetOn"];
+	        this.cdWidgetAlwaysOn = source["cdWidgetAlwaysOn"];
+	        this.snoozeMin = source["snoozeMin"];
+	        this.snoozeMax = source["snoozeMax"];
+	        this.snoozeOff = source["snoozeOff"];
 	    }
 	}
 
 }
 
-
-export class Countday {
-  createdAt: string;
-  date: string;
-  id: string;
-  pinned: boolean;
-  repeatYearly: boolean;
-  title: string;
-
-  static createFrom(source: any = {}) {
-    return new Countday(source);
-  }
-
-  constructor(source: any = {}) {
-    if ('string' === typeof source) source = JSON.parse(source);
-    this.createdAt = source["createdAt"];
-    this.date = source["date"];
-    this.id = source["id"];
-    this.pinned = source["pinned"];
-    this.repeatYearly = source["repeatYearly"];
-    this.title = source["title"];
-  }
-}

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -43,10 +44,13 @@ func main() {
 		return
 	}
 
-	// 单实例保护：已在运行则唤起已有窗口到前台
+	// 单实例保护：已在运行则唤起已有窗口到前台；占锁但窗口已没了（僵尸实例）则杀掉后正常启动
 	if !acquireSingleInstance() {
-		activateExisting()
-		return
+		if activateExisting() {
+			return // 已有活实例：唤起窗口即可
+		}
+		killStaleInstances()
+		time.Sleep(800 * time.Millisecond)
 	}
 
 	app := NewApp()
@@ -63,6 +67,7 @@ func main() {
 		OnStartup:     app.startup,
 		OnDomReady:    app.domReady,
 		OnBeforeClose: app.beforeClose,
+		OnShutdown:    app.onShutdown,
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,

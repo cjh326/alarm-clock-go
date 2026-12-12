@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -118,6 +119,12 @@ func (a *App) autoBackup() {
 
 // ImportBackup 导入恢复：选择备份文件，整体替换当前闹钟+设置+备忘录。
 // 返回摘要文案（"导入 N 个闹钟、M 条备忘"）；取消/失败返回错误
+// onShutdown 应用退出时再静默备份一次：保证磁盘上永远有"上一次正常退出"的完整快照，
+// 万一数据被僵尸实例/异常覆盖也能从最近一份找回
+func (a *App) onShutdown(ctx context.Context) {
+	a.autoBackup()
+}
+
 func (a *App) ImportBackup() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("应用未就绪")

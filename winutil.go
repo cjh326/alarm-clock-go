@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	goruntime "runtime"
 	"syscall"
 	"time"
@@ -20,8 +22,9 @@ var (
 	pIsZoomed      = user32.NewProc("IsZoomed")
 	pGetWindowRect = user32.NewProc("GetWindowRect")
 
-	kernel32    = windows.NewLazySystemDLL("kernel32.dll")
-	pCreateMutx = kernel32.NewProc("CreateMutexW")
+	kernel32      = windows.NewLazySystemDLL("kernel32.dll")
+	pCreateMutx   = kernel32.NewProc("CreateMutexW")
+	pCloseHandle  = kernel32.NewProc("CloseHandle")
 
 	pCreateWaitableTimer = kernel32.NewProc("CreateWaitableTimerW")
 	pSetWaitableTimer    = kernel32.NewProc("SetWaitableTimerW")
@@ -63,14 +66,71 @@ func findWindowByTitle(title string) uintptr {
 	return hwnd
 }
 
-// activateExisting 唤起已运行实例的主窗口（第二实例双击 exe 时调用）
-func activateExisting() {
+// activateExisting 唤起已运行实例的主窗口（第二实例双击 exe 时调用）。
+// 找到窗口（含托盘隐藏的）返回 true；找不到返回 false → 占锁的大概率是僵尸实例
+func activateExisting() bool {
 	hwnd := findWindowByTitle("定时闹钟GO")
 	if hwnd == 0 {
-		return
+		return false
 	}
 	pShowWindow.Call(hwnd, 9) // SW_RESTORE（对托盘隐藏的窗口同样有效）
 	pSetForeground.Call(hwnd)
+	return true
+}
+
+// PROCESSENTRY32W 进程快照条目（Toolhelp32）
+type processEntry32W struct {
+	dwSize              uint32
+	cntUsage            uint32
+	th32ProcessID       uint32
+	th32DefaultHeapID   uintptr
+	th32ModuleID        uint32
+	cntThreads          uint32
+	th32ParentProcessID uint32
+	pcPriClassBase      int32
+	dwFlags             uint32
+	szExeFile           [260]uint16
+}
+
+var (
+	pCreateToolhelpSnapshot = kernel32.NewProc("CreateToolhelp32Snapshot")
+	pProcess32FirstW        = kernel32.NewProc("Process32FirstW")
+	pProcess32NextW         = kernel32.NewProc("Process32NextW")
+)
+
+// killStaleInstances 杀掉占着单实例锁的僵尸实例（窗口已销毁但进程还在，
+// 内存里是老数据、会偷偷覆盖数据文件）。按 exe 文件名精确匹配并排除自身
+func killStaleInstances() {
+	selfName := ""
+	if exe, err := os.Executable(); err == nil {
+		selfName = filepath.Base(exe)
+	}
+	if selfName == "" {
+		return
+	}
+	const th32csSnapProcess = 0x2
+	snap, _, _ := pCreateToolhelpSnapshot.Call(th32csSnapProcess, 0)
+	if snap == 0 || snap == ^uintptr(0) { // INVALID_HANDLE_VALUE
+		return
+	}
+	defer pCloseHandle.Call(snap)
+	var pe processEntry32W
+	pe.dwSize = uint32(unsafe.Sizeof(pe))
+	selfPID := uint32(os.Getpid())
+	if r, _, _ := pProcess32FirstW.Call(snap, uintptr(unsafe.Pointer(&pe))); r != 0 {
+		for {
+			name := windows.UTF16ToString(pe.szExeFile[:])
+			if name == selfName && pe.th32ProcessID != selfPID {
+				if h, err := windows.OpenProcess(0x0001, false, pe.th32ProcessID); err == nil && h != 0 { // PROCESS_TERMINATE
+					_ = windows.TerminateProcess(h, 1)
+					_ = windows.CloseHandle(h)
+				}
+			}
+			if r, _, _ := pProcess32NextW.Call(snap, uintptr(unsafe.Pointer(&pe))); r == 0 {
+				break
+			}
+		}
+	}
 }
 
 // maximizeWindowByTitle 用 Win32 ShowWindow(SW_MAXIMIZE) 强制最大化指定标题的窗口

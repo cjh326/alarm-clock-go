@@ -6,6 +6,10 @@ export function BatchGenerate(arg1) {
   return window['go']['main']['App']['BatchGenerate'](arg1);
 }
 
+export function CancelCountdown(arg1) {
+  return window['go']['main']['App']['CancelCountdown'](arg1);
+}
+
 export function ChooseAlertBg() {
   return window['go']['main']['App']['ChooseAlertBg']();
 }
@@ -14,64 +18,48 @@ export function ChooseMusic() {
   return window['go']['main']['App']['ChooseMusic']();
 }
 
+export function ClearHistory() {
+  return window['go']['main']['App']['ClearHistory']();
+}
+
 export function DeleteAlarms(arg1) {
   return window['go']['main']['App']['DeleteAlarms'](arg1);
+}
+
+export function DeleteCountdays(arg1) {
+  return window['go']['main']['App']['DeleteCountdays'](arg1);
 }
 
 export function DeleteNote(arg1) {
   return window['go']['main']['App']['DeleteNote'](arg1);
 }
 
-export function GetAlarms() {
-  return window['go']['main']['App']['GetAlarms']();
-}
-
-export function GetHistory(arg1) {
-  return window['go']['main']['App']['GetHistory'](arg1);
-}
-
-export function ClearHistory() {
-  return window['go']['main']['App']['ClearHistory']();
-}
-
 export function DetectWakeSupport() {
   return window['go']['main']['App']['DetectWakeSupport']();
-}
-
-export function GetHolidayCalendar(arg1) {
-  return window['go']['main']['App']['GetHolidayCalendar'](arg1);
-}
-
-export function CancelCountdown(arg1) {
-  return window['go']['main']['App']['CancelCountdown'](arg1);
-}
-
-export function ListCountdowns() {
-  return window['go']['main']['App']['ListCountdowns']();
 }
 
 export function ExportBackup() {
   return window['go']['main']['App']['ExportBackup']();
 }
 
-export function ImportBackup() {
-  return window['go']['main']['App']['ImportBackup']();
-}
-
-export function ShowCdWidget() {
-  return window['go']['main']['App']['ShowCdWidget']();
-}
-
-export function HideCdWidget() {
-  return window['go']['main']['App']['HideCdWidget']();
-}
-
-export function StartCountdown(arg1, arg2) {
-  return window['go']['main']['App']['StartCountdown'](arg1, arg2);
+export function GetAlarms() {
+  return window['go']['main']['App']['GetAlarms']();
 }
 
 export function GetAutoStart() {
   return window['go']['main']['App']['GetAutoStart']();
+}
+
+export function GetCountdays() {
+  return window['go']['main']['App']['GetCountdays']();
+}
+
+export function GetHistory(arg1) {
+  return window['go']['main']['App']['GetHistory'](arg1);
+}
+
+export function GetHolidayCalendar(arg1) {
+  return window['go']['main']['App']['GetHolidayCalendar'](arg1);
 }
 
 export function GetHolidayYears() {
@@ -90,6 +78,18 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function HideCdWidget() {
+  return window['go']['main']['App']['HideCdWidget']();
+}
+
+export function ImportBackup() {
+  return window['go']['main']['App']['ImportBackup']();
+}
+
+export function ListCountdowns() {
+  return window['go']['main']['App']['ListCountdowns']();
+}
+
 export function PreviewMusic(arg1) {
   return window['go']['main']['App']['PreviewMusic'](arg1);
 }
@@ -100,14 +100,6 @@ export function QuitApp() {
 
 export function SaveAlarm(arg1) {
   return window['go']['main']['App']['SaveAlarm'](arg1);
-}
-
-export function DeleteCountdays(arg1) {
-  return window['go']['main']['App']['DeleteCountdays'](arg1);
-}
-
-export function GetCountdays() {
-  return window['go']['main']['App']['GetCountdays']();
 }
 
 export function SaveCountday(arg1) {
@@ -130,8 +122,16 @@ export function SetAutoStart(arg1) {
   return window['go']['main']['App']['SetAutoStart'](arg1);
 }
 
+export function ShowCdWidget() {
+  return window['go']['main']['App']['ShowCdWidget']();
+}
+
 export function SpawnAlert(arg1) {
   return window['go']['main']['App']['SpawnAlert'](arg1);
+}
+
+export function StartCountdown(arg1, arg2) {
+  return window['go']['main']['App']['StartCountdown'](arg1, arg2);
 }
 
 export function StopPreview() {
