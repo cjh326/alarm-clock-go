@@ -3,7 +3,9 @@
 package main
 
 import (
+	goruntime "runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -16,9 +18,17 @@ var (
 	pShowWindow    = user32.NewProc("ShowWindow")
 	pSetForeground = user32.NewProc("SetForegroundWindow")
 	pIsZoomed      = user32.NewProc("IsZoomed")
+	pGetWindowRect = user32.NewProc("GetWindowRect")
 
 	kernel32    = windows.NewLazySystemDLL("kernel32.dll")
 	pCreateMutx = kernel32.NewProc("CreateMutexW")
+
+	pCreateWaitableTimer = kernel32.NewProc("CreateWaitableTimerW")
+	pSetWaitableTimer    = kernel32.NewProc("SetWaitableTimerW")
+	pCancelWaitableTimer = kernel32.NewProc("CancelWaitableTimer")
+	pWaitForSingleObject = kernel32.NewProc("WaitForSingleObject")
+
+	pSetThreadExecutionState = kernel32.NewProc("SetThreadExecutionState")
 )
 
 // acquireSingleInstance 单实例保护
@@ -80,4 +90,59 @@ func isWindowZoomed(title string) bool {
 	}
 	z, _, _ := pIsZoomed.Call(hwnd)
 	return z != 0
+}
+
+// ---------- 睡眠唤醒 / 阻止睡眠 ----------
+
+// setWakeTimer 创建并设置一次性唤醒定时器，到 t 时刻唤醒系统。
+// 返回定时器句柄；失败返回 0。句柄用完（触发或取消后）无需显式关闭（进程内泄漏量固定）。
+func setWakeTimer(t time.Time) uintptr {
+	h, _, err := pCreateWaitableTimer.Call(0, 0, 0)
+	if h == 0 {
+		return 0
+	}
+	// due time：负数 = 相对时间，单位 100ns
+	due := -(t.Sub(time.Now()).Milliseconds() * 10000)
+	if due >= 0 {
+		due = -1 // 至少 1 tick，防止过去时间报错
+	}
+	r, _, _ := pSetWaitableTimer.Call(h, uintptr(unsafe.Pointer(&due)), 0, 0, 0, 0)
+	if r == 0 {
+		_ = err
+		return 0
+	}
+	return h
+}
+
+// cancelWakeTimer 取消唤醒定时器（等待前的计划变更时调用）
+func cancelWakeTimer(h uintptr) {
+	if h != 0 {
+		pCancelWaitableTimer.Call(h)
+	}
+}
+
+// waitWakeTimer 阻塞等待定时器触发（系统唤醒后返回 0=WAIT_OBJECT_0；错误返回其它值）
+func waitWakeTimer(h uintptr) uintptr {
+	r, _, _ := pWaitForSingleObject.Call(h, 0xFFFFFFFF) // INFINITE
+	return r
+}
+
+// ES 常量（SetThreadExecutionState）
+const (
+	esContinuous       = 0x80000000
+	esSystemRequired   = 0x00000001
+	esDisplayRequired  = 0x00000002
+)
+
+// keepSystemAwake 让系统在响铃期间不睡眠（锁 dedicated 线程保持状态，进程退出自动恢复）
+func keepSystemAwake(keep bool) {
+	if keep {
+		go func() {
+			goruntime.LockOSThread()
+			pSetThreadExecutionState.Call(esContinuous | esSystemRequired | esDisplayRequired)
+			select {} // 该线程常驻，保证 ES_CONTINUOUS 状态一直有效
+		}()
+	} else {
+		pSetThreadExecutionState.Call(esContinuous)
+	}
 }

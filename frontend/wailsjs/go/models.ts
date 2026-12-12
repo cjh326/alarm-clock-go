@@ -108,6 +108,8 @@ export namespace main {
 	    volume: number;
 	    alertBg: string;
 	    accentColor: string;
+	    wakeEnabled: boolean;
+	    autoStopMin: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);

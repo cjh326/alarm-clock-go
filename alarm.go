@@ -15,12 +15,13 @@ type Alarm struct {
 	Title     string `json:"title"`
 	Note      string `json:"note"`
 	Enabled   bool   `json:"enabled"`
-	Repeat    string `json:"repeat"` // once=一次性 daily=每天 weekly=每周几
+	Repeat    string `json:"repeat"` // once=一次性 daily=每天 workday=工作日(智能节假日) weekly=每周几
 	Date      string `json:"date,omitempty"`
 	Time      string `json:"time"`
 	Weekdays  []int  `json:"weekdays,omitempty"`
 	LastFired string `json:"lastFired,omitempty"`
 	MusicPath string `json:"musicPath,omitempty"` // 独立铃声；空=跟随全局设置
+	Tag       string `json:"tag,omitempty"`       // 分组标签（如 工作/生活）；空=无标签
 }
 
 // Settings 应用设置
@@ -30,6 +31,12 @@ type Settings struct {
 	Volume      float64 `json:"volume"`
 	AlertBg     string  `json:"alertBg"`      // 弹框背景文件（图片或视频）路径；空=跟随主题
 	AccentColor string  `json:"accentColor"`  // 自定义主题色（#RRGGBB）；空=跟随皮肤默认
+	WakeEnabled bool    `json:"wakeEnabled"`  // 睡眠唤醒+补响（默认关，设置页勾选开启）
+	AutoStopMin int     `json:"autoStopMin"`  // 响铃自动停分钟数；-1=不限；0 视为默认 3
+	CdWidgetOn       bool    `json:"cdWidgetOn"`       // 最小化时桌面居中显示倒计时挂件（默认开）
+	CdWidgetAlwaysOn bool    `json:"cdWidgetAlwaysOn"` // 倒计时进行中挂件常驻桌面（主界面在前台也显示；默认关）
+	SnoozeMin        int     `json:"snoozeMin"`        // 贪睡间隔分钟（默认 5）
+	SnoozeMax        int     `json:"snoozeMax"`        // 贪睡次数上限；0=不限
 }
 
 // Store JSON 文件存储（线程安全）
@@ -39,6 +46,15 @@ type Store struct {
 	alarms   []Alarm
 	settings Settings
 	notes    []Note // 备忘录
+	history  []HistEntry
+}
+
+// HistEntry 触发历史记录（闹钟响铃/补响/假日跳过/贪睡/倒计时结束）
+type HistEntry struct {
+	Time  string `json:"time"`           // 2006-01-02 15:04
+	Kind  string `json:"kind"`           // fired=响铃 catchup=补响 skipped=假日跳过 snooze=贪睡 countdown=倒计时
+	Title string `json:"title"`
+	Note  string `json:"note,omitempty"` // 补充说明
 }
 
 func dataDir() string {
@@ -82,10 +98,11 @@ func NewStore() (*Store, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, settings: Settings{Volume: 0.8}}
+	s := &Store{dir: dir, settings: Settings{Volume: 0.8, CdWidgetOn: true}}
 	s.loadAlarms()
 	s.loadSettings()
 	s.loadNotes()
+	s.loadHistory()
 	return s, nil
 }
 
@@ -103,9 +120,14 @@ func (s *Store) loadAlarms() {
 func (s *Store) loadSettings() {
 	b, err := os.ReadFile(s.settingsFile())
 	if err != nil {
+		// 首次运行默认值
+		s.settings.AutoStopMin = 3
 		return
 	}
 	_ = json.Unmarshal(b, &s.settings)
+	if s.settings.AutoStopMin == 0 { // 未设置过 → 默认 3 分钟自动停
+		s.settings.AutoStopMin = 3
+	}
 }
 
 func (s *Store) saveAlarmsLocked() {
@@ -222,4 +244,55 @@ func (s *Store) SaveSettings(st Settings) Settings {
 func newID() string {
 	// 简单可读 ID：时间戳 + 随机后缀，桌面单机够用
 	return "a" + time.Now().Format("20060102150405") + randSuffix()
+}
+
+// ---------- 触发历史 ----------
+
+func (s *Store) historyFile() string { return filepath.Join(s.dir, "history.json") }
+
+func (s *Store) loadHistory() {
+	b, err := os.ReadFile(s.historyFile())
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(b, &s.history)
+}
+
+func (s *Store) saveHistoryLocked() {
+	b, _ := json.Marshal(s.history)
+	tmp := s.historyFile() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0644); err == nil {
+		_ = os.Rename(tmp, s.historyFile())
+	}
+}
+
+// AppendHistory 追加一条触发历史；同 Kind+Title+Time（精确到分钟）重复则跳过。最多保留 500 条
+func (s *Store) AppendHistory(kind, title, note string, t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := HistEntry{Time: t.Format("2006-01-02 15:04"), Kind: kind, Title: title, Note: note}
+	for _, h := range s.history {
+		if h.Kind == e.Kind && h.Title == e.Title && h.Time == e.Time {
+			return
+		}
+	}
+	s.history = append(s.history, e)
+	if len(s.history) > 500 {
+		s.history = s.history[len(s.history)-500:]
+	}
+	s.saveHistoryLocked()
+}
+
+// GetHistory 最近 limit 条历史（最新在前）；limit<=0 默认 200
+func (s *Store) GetHistory(limit int) []HistEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit <= 0 || limit > len(s.history) {
+		limit = len(s.history)
+	}
+	out := make([]HistEntry, 0, limit)
+	for i := len(s.history) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, s.history[i])
+	}
+	return out
 }

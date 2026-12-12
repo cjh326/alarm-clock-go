@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -19,14 +21,18 @@ import (
 
 // alertParams 弹框参数（从命令行解析）
 type alertParams struct {
-	ID        string
-	Title     string
-	Note      string
-	MusicPath string
-	Volume    float64
-	Theme     string // light / dark / vermilion / mint，弹框 UI 跟随主界面皮肤
-	BgPath    string // 自定义背景文件（图片或视频）；空=跟随主题光晕背景
-	Accent    string // 自定义主题色（#RRGGBB）；空=跟随皮肤默认
+	ID          string
+	Title       string
+	Note        string
+	MusicPath   string
+	Volume      float64
+	Theme       string // light / dark / vermilion / mint，弹框 UI 跟随主界面皮肤
+	BgPath      string // 自定义背景文件（图片或视频）；空=跟随主题光晕背景
+	Accent      string // 自定义主题色（#RRGGBB）；空=跟随皮肤默认
+	AutoStopMin int    // 响铃自动停分钟数；-1=不限
+	SnoozeMin   int    // 贪睡间隔分钟（0 视为 5）
+	SnoozeMax   int    // 贪睡次数上限；0=不限
+	SnoozeCount int    // 已贪睡次数（贪睡重排时主进程传入）
 }
 
 // AlertController 暴露给提醒窗口前端的绑定
@@ -79,6 +85,18 @@ func (c *AlertController) Ready() {
 }
 
 func (c *AlertController) Info() map[string]string {
+	snoozeMin := c.params.SnoozeMin
+	if snoozeMin <= 0 {
+		snoozeMin = 5
+	}
+	// 剩余可用贪睡次数：-1=不限；0=已用完
+	snoozeLeft := -1
+	if c.params.SnoozeMax > 0 {
+		snoozeLeft = c.params.SnoozeMax - c.params.SnoozeCount
+		if snoozeLeft < 0 {
+			snoozeLeft = 0
+		}
+	}
 	return map[string]string{
 		"id":    c.params.ID,
 		"title": c.params.Title,
@@ -86,11 +104,33 @@ func (c *AlertController) Info() map[string]string {
 		"theme": c.params.Theme,
 		"bg":    bgKind(c.params.BgPath), // image / video / 空=无自定义背景
 		"accent": c.params.Accent,
+		"snoozeMin":  fmt.Sprintf("%d", snoozeMin),
+		"snoozeLeft": fmt.Sprintf("%d", snoozeLeft),
 	}
 }
 
 // Quit 停止音乐并退出弹框
 func (c *AlertController) Quit() {
+	stopAlertMusic()
+	runtime.Quit(c.ctx)
+}
+
+// Snooze 贪睡：写请求文件（主进程在弹框进程退出后读取重排）再关窗。
+// 写文件必须在 Quit 之前完成（退出后进程就没了）。
+func (c *AlertController) Snooze() {
+	if c.params != nil && c.params.ID != "" {
+		min := c.params.SnoozeMin
+		if min <= 0 {
+			min = 5
+		}
+		req := map[string]interface{}{
+			"until": time.Now().Add(time.Duration(min) * time.Minute).Format(time.RFC3339),
+			"count": c.params.SnoozeCount + 1,
+		}
+		if b, err := json.Marshal(req); err == nil {
+			_ = os.WriteFile(snoozeFilePath(c.params.ID), b, 0644)
+		}
+	}
 	stopAlertMusic()
 	runtime.Quit(c.ctx)
 }

@@ -20,6 +20,7 @@ function detectAlertMode() {
     const check = () => {
       const g = window.go && window.go.main
       if (g && g.AlertController && !g.App) return resolve(true)
+      if (g && g.CdWidgetController && !g.App) return resolve('cdwidget')
       if (g && g.App) return resolve(false)
       if (Date.now() - t0 > 800) return resolve(false)
       setTimeout(check, 20)
@@ -28,9 +29,13 @@ function detectAlertMode() {
   })
 }
 
-detectAlertMode().then((isAlert) => {
-  if (isAlert) {
+detectAlertMode().then((mode) => {
+  if (mode === true) {
     createApp(AlertView).mount('#app') // 弹框：零依赖直挂，最快渲染
+  } else if (mode === 'cdwidget') {
+    import('./CdWidget.vue').then(({ default: CdWidget }) => {
+      createApp(CdWidget).mount('#app') // 桌面倒计时挂件
+    })
   } else {
     import('./main-window.js').then((m) => m.bootMain()) // 主窗口：Element Plus 在异步 chunk 里
   }

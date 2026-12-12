@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"log"
 	"os"
 	"strings"
@@ -33,6 +34,12 @@ func main() {
 	// 全屏提醒弹框模式：由主程序带参数二次启动，独立进程
 	if len(os.Args) > 1 && os.Args[1] == "--alert" {
 		runAlert(os.Args[2:])
+		return
+	}
+
+	// 桌面倒计时挂件模式：主窗口最小化时二次启动的小窗口，独立进程
+	if len(os.Args) > 1 && os.Args[1] == "--cdwidget" {
+		runCdWidget(os.Args[2:])
 		return
 	}
 
@@ -90,6 +97,26 @@ func runAlert(args []string) {
 			a.BgPath = kv[1]
 		case "accent":
 			a.Accent = kv[1]
+		case "autostop":
+			n := 0
+			if _, err := fmt.Sscanf(kv[1], "%d", &n); err == nil {
+				a.AutoStopMin = n
+			}
+		case "snooze":
+			n := 0
+			if _, err := fmt.Sscanf(kv[1], "%d", &n); err == nil {
+				a.SnoozeMin = n
+			}
+		case "snoozemax":
+			n := 0
+			if _, err := fmt.Sscanf(kv[1], "%d", &n); err == nil {
+				a.SnoozeMax = n
+			}
+		case "snoozecount":
+			n := 0
+			if _, err := fmt.Sscanf(kv[1], "%d", &n); err == nil {
+				a.SnoozeCount = n
+			}
 		}
 	}
 	if a.Title == "" {

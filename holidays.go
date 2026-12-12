@@ -1,7 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -55,10 +61,134 @@ type HolidayView struct {
 	DaysUntil int      `json:"daysUntil"` // upcoming：距开始自然日天数；active：0
 }
 
-// GetHolidayYears 有官方安排数据的年份列表（降序）
+// ---------- 联网假期数据（2028+ 未内置年份自动拉取，内置数据兜底） ----------
+
+// extraHolidayFile 联网拉取到的假期数据缓存（格式同内置 holidayData）
+func extraHolidayFile() string { return filepath.Join(dataDir(), "holidays-extra.json") }
+
+var (
+	extraHolidayMu   sync.Mutex
+	extraHolidayData = map[int][]Holiday{}
+)
+
+// loadExtraHolidays 启动时加载本地缓存（在 refreshHolidays 之前调用）
+func loadExtraHolidays() {
+	b, err := os.ReadFile(extraHolidayFile())
+	if err != nil {
+		return
+	}
+	var m map[int][]Holiday
+	if json.Unmarshal(b, &m) == nil {
+		extraHolidayMu.Lock()
+		extraHolidayData = m
+		extraHolidayMu.Unlock()
+	}
+}
+
+// getHolidayData 某年假期数据：联网更新的优先，其次内置
+func getHolidayData(year int) []Holiday {
+	extraHolidayMu.Lock()
+	list := extraHolidayData[year]
+	extraHolidayMu.Unlock()
+	if len(list) > 0 {
+		return list
+	}
+	return holidayData[year]
+}
+
+// refreshHolidays 从 holiday-cn（GitHub 开源项目，紧跟官方通知更新）拉取当年+次年数据。
+// 只拉内置没有的年份；失败静默用内置/缓存兜底，不影响任何功能
+func refreshHolidays() {
+	thisYear := time.Now().Year()
+	client := &http.Client{Timeout: 8 * time.Second}
+	fetched := map[int][]Holiday{}
+	for _, y := range []int{thisYear, thisYear + 1} {
+		if len(getHolidayData(y)) > 0 {
+			continue // 内置/缓存已有，不重复拉
+		}
+		url := fmt.Sprintf("https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/%d.json", y)
+		resp, err := client.Get(url)
+		if err != nil {
+			return // 第一个都连不上（无网/被墙），后面别浪费时间
+		}
+		b, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 {
+			continue
+		}
+		var doc struct {
+			Days []struct {
+				Name     string `json:"name"`
+				Date     string `json:"date"`
+				IsOffDay bool   `json:"isOffDay"`
+			} `json:"days"`
+		}
+		if json.Unmarshal(b, &doc) != nil || len(doc.Days) == 0 {
+			continue
+		}
+		// 连续放假日合并成一条 Holiday；补班日转成内置格式 "1.31（周日）"
+		type runT struct{ name, start, end string }
+		var runs []runT
+		var workdays []string
+		for _, d := range doc.Days {
+			if d.IsOffDay {
+				if n := len(runs); n > 0 && nextDayStr(runs[n-1].end) == d.Date {
+					runs[n-1].end = d.Date
+				} else {
+					runs = append(runs, runT{d.Name, d.Date, d.Date})
+				}
+			} else {
+				if t, err := time.ParseInLocation("2006-01-02", d.Date, time.Local); err == nil {
+					workdays = append(workdays, fmt.Sprintf("%d.%d", int(t.Month()), t.Day()))
+				}
+			}
+		}
+		var hs []Holiday
+		for _, r := range runs {
+			s, e1 := time.ParseInLocation("2006-01-02", r.start, time.Local)
+			e, e2 := time.ParseInLocation("2006-01-02", r.end, time.Local)
+			if e1 != nil || e2 != nil {
+				continue
+			}
+			hs = append(hs, Holiday{Name: r.name, Start: r.start, End: r.end, Days: int(e.Sub(s).Hours()/24) + 1, Workdays: workdays})
+		}
+		if len(hs) > 0 {
+			fetched[y] = hs
+		}
+	}
+	if len(fetched) == 0 {
+		return
+	}
+	extraHolidayMu.Lock()
+	for y, hs := range fetched {
+		extraHolidayData[y] = hs
+	}
+	b, _ := json.MarshalIndent(extraHolidayData, "", "  ")
+	extraHolidayMu.Unlock()
+	_ = os.WriteFile(extraHolidayFile(), b, 0644)
+}
+
+func nextDayStr(date string) string {
+	t, err := time.ParseInLocation("2006-01-02", date, time.Local)
+	if err != nil {
+		return ""
+	}
+	return t.AddDate(0, 0, 1).Format("2006-01-02")
+}
+
+// GetHolidayYears 有官方安排数据的年份列表（降序，含联网更新的）
 func (a *App) GetHolidayYears() []int {
-	years := make([]int, 0, len(holidayData))
+	extraHolidayMu.Lock()
+	yearsSet := map[int]bool{}
 	for y := range holidayData {
+		yearsSet[y] = true
+	}
+	for y := range extraHolidayData {
+		yearsSet[y] = true
+	}
+	extraHolidayMu.Unlock()
+	years := make([]int, 0, len(yearsSet))
+	for y := range yearsSet {
 		years = append(years, y)
 	}
 	for i := 0; i < len(years); i++ {
@@ -73,8 +203,8 @@ func (a *App) GetHolidayYears() []int {
 
 // GetHolidays 某年放假安排（含状态与倒计时，按开始日期升序）
 func (a *App) GetHolidays(year int) []HolidayView {
-	list, ok := holidayData[year]
-	if !ok {
+	list := getHolidayData(year)
+	if len(list) == 0 {
 		return []HolidayView{}
 	}
 	today := time.Now()
@@ -105,10 +235,10 @@ type HolidayCalendar struct {
 	Workdays map[string]string `json:"workdays"` // "2027-01-31" -> "春节"（调休上班）
 }
 
-// GetHolidayCalendar 某年逐日放假/调休标记，供月历渲染休/班角标
-func (a *App) GetHolidayCalendar(year int) HolidayCalendar {
+// holidayCalendarOf 包级：某年逐日放假/调休标记（调度器判工作日也用它）
+func holidayCalendarOf(year int) HolidayCalendar {
 	c := HolidayCalendar{Holidays: map[string]string{}, Workdays: map[string]string{}}
-	for _, h := range holidayData[year] {
+	for _, h := range getHolidayData(year) {
 		start, e1 := time.ParseInLocation("2006-01-02", h.Start, time.Local)
 		end, e2 := time.ParseInLocation("2006-01-02", h.End, time.Local)
 		if e1 != nil || e2 != nil {
@@ -126,4 +256,9 @@ func (a *App) GetHolidayCalendar(year int) HolidayCalendar {
 		}
 	}
 	return c
+}
+
+// GetHolidayCalendar 某年逐日放假/调休标记，供月历渲染休/班角标
+func (a *App) GetHolidayCalendar(year int) HolidayCalendar {
+	return holidayCalendarOf(year)
 }

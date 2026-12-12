@@ -48,6 +48,8 @@ func matchAlarm(a Alarm, now time.Time) bool {
 		return a.Date == now.Format("2006-01-02")
 	case "daily":
 		return true
+	case "workday":
+		return isWorkday(now)
 	case "weekly":
 		wd := int(now.Weekday()) // 0=周日
 		for _, d := range a.Weekdays {
@@ -58,4 +60,19 @@ func matchAlarm(a Alarm, now time.Time) bool {
 		return false
 	}
 	return false
+}
+
+// isWorkday 智能工作日：有官方假期数据时——调休补班日算上班，法定假日不算；
+// 其余按周一~周五判断。无数据的年份（如未发布的 2028+）退化为普通周一~周五
+func isWorkday(now time.Time) bool {
+	c := holidayCalendarOf(now.Year())
+	date := now.Format("2006-01-02")
+	if _, ok := c.Workdays[date]; ok {
+		return true // 调休补班的周末也要响
+	}
+	if _, ok := c.Holidays[date]; ok {
+		return false // 法定假日不响
+	}
+	wd := int(now.Weekday())
+	return wd >= 1 && wd <= 5
 }

@@ -42,6 +42,19 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5"/>
           </svg>
         </button>
+        <button v-if="cdList.length && !cdWidgetShown" class="cd-chip no-drag" title="点击展开倒计时" @click="cdWidgetShown = true">
+          ⏳ {{ fmtCd(cdRem(cdList[0])) }}{{ cdList.length > 1 ? ` (+${cdList.length - 1})` : '' }}
+        </button>
+        <button class="icon-btn no-drag" title="快速倒计时" @click="openCountdown">
+          <!-- 沙漏 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <path d="M6 2h12"/>
+            <path d="M6 22h12"/>
+            <path d="M7 2v3a5 5 0 0 0 5 5 5 5 0 0 0 5-5V2"/>
+            <path d="M7 22v-3a5 5 0 0 1 5-5 5 5 0 0 1 5 5v3"/>
+          </svg>
+        </button>
         <button class="icon-btn no-drag" title="下一个假期" @click="openHolidays">
           <!-- 日历 SVG -->
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -61,6 +74,15 @@
             <line x1="8" y1="3" x2="8" y2="21"/>
             <line x1="12" y1="8" x2="17" y2="8"/>
             <line x1="12" y1="12" x2="17" y2="12"/>
+          </svg>
+        </button>
+        <button class="icon-btn no-drag" title="触发记录" @click="openHistory">
+          <!-- 时钟回溯 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <path d="M3 12a9 9 0 1 0 2.6-6.3"/>
+            <path d="M3 4v4h4"/>
+            <path d="M12 7v5l3 3"/>
           </svg>
         </button>
         <button class="primary-btn" @click="openEditor()">＋ 新建</button>
@@ -94,6 +116,10 @@
           <button v-for="f in filterOptions" :key="f.key" class="seg-item" :class="{ active: filterMode === f.key }" @click="filterMode = f.key">{{ f.label }}</button>
         </div>
         <span class="count-hint">{{ filteredAlarms.length }} / {{ alarms.length }} 条</span>
+      </div>
+      <div v-if="tagOptions.length" class="tag-filter">
+        <button class="tag-chip" :class="{ active: !tagFilter }" @click="tagFilter = ''">全部</button>
+        <button v-for="t in tagOptions" :key="t" class="tag-chip" :class="{ active: tagFilter === t }" @click="tagFilter = tagFilter === t ? '' : t"># {{ t }}</button>
       </div>
       <div class="table-card">
         <el-table
@@ -135,6 +161,37 @@
         </el-table>
       </div>
     </main>
+
+    <!-- 倒计时进行中：主界面居中沙漏浮层（可收起缩为顶栏徽章） -->
+    <transition name="pop">
+      <div v-if="cdList.length && cdWidgetShown" class="cd-float no-drag">
+        <template v-if="cdList.length === 1">
+          <svg class="cd-hg" viewBox="0 0 48 64" aria-hidden="true">
+            <polygon class="cd-hg-frame" points="14,6 34,6 25.5,29 25.5,35 34,58 14,58 22.5,35 22.5,29" />
+            <polygon class="cd-hg-sand-top" points="17.5,10 30.5,10 24,27.5" />
+            <line class="cd-hg-stream" x1="24" y1="30.5" x2="24" y2="51" />
+            <polygon class="cd-hg-sand-btm" points="24,39 30.5,54 17.5,54" />
+          </svg>
+          <div class="cd-float-time">{{ fmtCd(cdRem(cdList[0])) }}</div>
+          <div class="cd-float-bar"><i :style="{ width: cdPct(cdList[0]) + '%' }"></i></div>
+          <div class="cd-float-tip">{{ cdList[0].title || '倒计时进行中' }}</div>
+        </template>
+        <template v-else>
+          <div class="cd-float-title">{{ cdList.length }} 个倒计时进行中</div>
+          <div class="cd-float-list">
+            <div v-for="it in cdList" :key="it.id" class="cd-float-row">
+              <span class="cd-float-row-name">{{ it.title || '倒计时' }}</span>
+              <span class="cd-float-row-time">{{ fmtCd(cdRem(it)) }}</span>
+              <button class="link-btn red" @click="cancelCd(it.id)">取消</button>
+            </div>
+          </div>
+        </template>
+        <div class="cd-float-actions">
+          <button class="pill-btn ghost" @click="cdWidgetShown = false">收起</button>
+          <button v-if="cdList.length === 1" class="pill-btn red" @click="cancelCd(cdList[0].id)">取消</button>
+        </div>
+      </div>
+    </transition>
 
     <!-- 编辑弹窗 -->
     <el-dialog v-model="editorVisible" :title="form.id ? '编辑闹钟' : '新建闹钟'" width="480px" destroy-on-close>
@@ -179,8 +236,15 @@
           <el-radio-group v-model="form.repeat">
             <el-radio-button value="once">一次</el-radio-button>
             <el-radio-button value="daily">每天</el-radio-button>
+            <el-radio-button value="workday">工作日</el-radio-button>
             <el-radio-button value="weekly">每周</el-radio-button>
           </el-radio-group>
+        </el-form-item>
+        <el-form-item label="标签">
+          <el-input v-model="form.tag" placeholder="分组标签，如：工作 / 生活（可留空）" maxlength="10" style="max-width: 220px" />
+        </el-form-item>
+        <el-form-item v-if="form.repeat === 'workday'" label=" ">
+          <span class="row-note">周一至周五响铃；法定假日自动跳过，调休补班的周末也会响（依据官方放假安排）</span>
         </el-form-item>
         <el-form-item v-if="form.repeat === 'once'" label="日期" required>
           <el-date-picker v-model="form.dateDate" type="date" format="YYYY-MM-DD" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
@@ -342,6 +406,76 @@
       </div>
 
       <div class="settings-group">
+        <div class="group-title">可靠性与贪睡</div>
+        <div class="row-card">
+          <span class="row-label">睡眠唤醒与补响</span>
+          <div class="vol-row">
+            <el-switch v-model="settings.wakeEnabled" />
+            <button class="pill-btn ghost" @click="doDetectWake">检测</button>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-note">
+            开启后电脑睡眠时会在闹钟时刻自动唤醒并响铃；唤醒后 30 分钟内错过的闹钟也会补响。默认关闭（需系统允许该应用唤醒计时器）。点「检测」直接给结论。
+          </span>
+        </div>
+        <div class="row-card">
+          <span class="row-label">贪睡间隔</span>
+          <div class="vol-row">
+            <el-input-number v-model="settings.snoozeMin" :min="1" :max="30" size="small" style="width: 90px" />
+            <span class="vol-text">分钟</span>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">贪睡次数上限</span>
+          <div class="vol-row">
+            <el-input-number v-model="settings.snoozeMax" :min="0" :max="20" size="small" style="width: 90px" />
+            <span class="vol-text" v-if="settings.snoozeMax > 0">次后不再贪睡</span>
+            <span class="vol-text" v-else>不限次数</span>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">响铃自动停</span>
+          <div class="vol-row">
+            <el-switch v-model="autoStopOn" />
+            <el-input-number v-if="autoStopOn" v-model="autoStopMin" :min="1" :max="60" size="small" style="width: 90px" />
+            <span class="vol-text" v-if="autoStopOn">分钟后停</span>
+            <span class="vol-text" v-else>不限时长</span>
+          </div>
+        </div>
+        <div class="row-card">
+          <span class="row-label">最小化时桌面挂件</span>
+          <el-switch v-model="settings.cdWidgetOn" />
+        </div>
+        <div class="row-card">
+          <span class="row-label">挂件常驻桌面</span>
+          <el-switch v-model="settings.cdWidgetAlwaysOn" />
+        </div>
+        <div class="row-card">
+          <span class="row-note">
+            倒计时进行中把软件最小化后，桌面上居中显示倒计时小挂件（可拖动、位置自动记忆；点 × 只关挂件不影响倒计时）。开「常驻」后主界面在前台挂件也一直挂着。
+          </span>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="group-title">数据备份</div>
+        <div class="row-card">
+          <span class="row-label">导出备份</span>
+          <button class="pill-btn ghost" @click="doExportBackup">导出到文件…</button>
+        </div>
+        <div class="row-card">
+          <span class="row-label">导入恢复</span>
+          <button class="pill-btn ghost" @click="doImportBackup">从备份文件恢复…</button>
+        </div>
+        <div class="row-card">
+          <span class="row-note">
+            备份包含全部闹钟、备忘录与设置，单文件 JSON，适合换电脑 / 重装系统前备份；导入会用备份内容整体替换当前数据。每天第一次启动也会自动在数据目录 backups/ 里静默存一份（保留最近 10 份）。
+          </span>
+        </div>
+      </div>
+
+      <div class="settings-group">
         <div class="group-title">关于</div>
         <div class="row-card">
           <span class="row-label">定时闹钟 GO</span>
@@ -352,6 +486,25 @@
       <template #footer>
         <el-button round @click="settingsVisible = false">取消</el-button>
         <el-button round type="primary" @click="saveSettings">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 触发记录 -->
+    <el-dialog v-model="histVisible" title="触发记录" width="620px" :append-to-body="true">
+      <div class="hist-list">
+        <div v-if="!histList.length" class="hist-empty">
+          暂无记录。闹钟响铃、睡眠补响、法定假日跳过、贪睡和倒计时结束都会记在这里。
+        </div>
+        <div v-for="(h, i) in histList" :key="i" class="hist-row">
+          <el-tag :type="histKindTag(h.kind)" size="small" round class="hist-tag">{{ histKindText[h.kind] || h.kind }}</el-tag>
+          <span class="hist-title">{{ h.title }}</span>
+          <span class="hist-note" v-if="h.note">{{ h.note }}</span>
+          <span class="hist-time">{{ h.time }}</span>
+        </div>
+      </div>
+      <template #footer>
+        <el-button v-if="histList.length" round @click="doClearHistory">清空记录</el-button>
+        <el-button round type="primary" @click="histVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -409,7 +562,7 @@
             <div class="dd-title">{{ a.title || '未命名闹钟' }}</div>
             <div class="dd-meta">
               <b>{{ a.time }}</b>
-              <span class="dd-badge">{{ a.repeat === 'once' ? '一次' : a.repeat === 'weekly' ? '每周' : '每天' }}</span>
+              <span class="dd-badge">{{ a.repeat === 'once' ? '一次' : a.repeat === 'weekly' ? '每周' : a.repeat === 'workday' ? '工作日' : '每天' }}</span>
               <span v-if="!a.enabled" class="dd-off-tag">已停用</span>
             </div>
           </div>
@@ -425,6 +578,35 @@
         <el-button round @click="dayDetailVisible = false">关闭</el-button>
         <el-button round type="primary" @click="addAlarmOnDay">＋ 添加这一天</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 快速倒计时 -->
+    <el-dialog v-model="cdVisible" width="400px" destroy-on-close>
+      <template #header>
+        <span class="holiday-dialog-title">快速倒计时</span>
+      </template>
+      <div v-if="cdList.length" class="cd-active">
+        <div v-for="it in cdList" :key="it.id" class="cd-active-row">
+          <span class="cd-active-name">{{ it.title || '倒计时' }}</span>
+          <span class="cd-active-time">{{ fmtCd(cdRem(it)) }}</span>
+          <el-button round type="danger" plain size="small" @click="cancelCd(it.id)">取消</el-button>
+        </div>
+        <div class="cd-active-tip">可以继续添加新的倒计时，互不影响</div>
+      </div>
+      <div v-if="cdList.length" class="cd-divider"></div>
+      <div class="cd-presets">
+        <input v-model="cdNote" class="cd-note-input" type="text" maxlength="50"
+          placeholder="备注（可选）：如 泡面 / 午休 / 开会" />
+        <div class="tone-row" style="margin-top: 12px">
+          <button v-for="m in [1, 3, 5, 10, 25, 45, 60]" :key="m" class="pill-btn tone-btn"
+            @click="startCd(m, cdNote)">{{ m }} 分钟</button>
+        </div>
+        <div class="vol-row" style="margin-top: 12px">
+          <el-input-number v-model="cdMin" :min="1" :max="720" size="small" style="width: 110px" />
+          <span class="vol-text">分钟</span>
+          <button class="pill-btn ghost" @click="startCd(cdMin, cdNote)">开始</button>
+        </div>
+      </div>
     </el-dialog>
 
     <!-- 备忘录 -->
@@ -461,7 +643,11 @@
           ></textarea>
           <div class="memo-foot">
             <span class="memo-hint">{{ memoHint }}</span>
-            <button class="pill-btn red" v-if="currentMemo.id" @click="delCurrentMemo">删除</button>
+            <div class="memo-foot-btns">
+              <button class="pill-btn ghost" v-if="currentMemo.content" @click="copyMemo">复制</button>
+              <button class="pill-btn ghost" v-if="currentMemo.content" @click="exportMemo">导出 .txt</button>
+              <button class="pill-btn red" v-if="currentMemo.id" @click="delCurrentMemo">删除</button>
+            </div>
           </div>
         </section>
       </div>
@@ -477,9 +663,11 @@ import {
   BatchGenerate, GetSettings, SaveSettings, ChooseMusic, ChooseAlertBg, TestAlert,
   GetAutoStart, SetAutoStart, QuitApp, PreviewMusic, StopPreview,
   GetHolidayYears, GetHolidays, GetHolidayCalendar, GetNotes, SaveNote, DeleteNote,
+  StartCountdown, CancelCountdown, ListCountdowns, ShowCdWidget, HideCdWidget, ExportBackup, ImportBackup,
+  GetHistory, ClearHistory, DetectWakeSupport,
 } from '../wailsjs/go/main/App'
 import cal, { solarToLunar } from './lunar'
-import { EventsOn, WindowMinimise } from '../wailsjs/runtime/runtime'
+import { EventsOn, WindowMinimise, WindowIsMinimised } from '../wailsjs/runtime/runtime'
 
 // ---------- 放假安排（月历） ----------
 const holidayVisible = ref(false)
@@ -618,6 +806,98 @@ function cellClick(cell) {
   openEditor(null)
   form.repeat = 'once'
   form.dateDate = cell.key
+}
+
+// ---------- 快速倒计时（多并行） ----------
+const cdVisible = ref(false)
+const cdMin = ref(5)
+const cdNote = ref('') // 倒计时备注（可选，会显示在浮层/挂件/提醒里）
+const cdList = ref([]) // 进行中的倒计时 [{id,title,end(Unix秒),total}]
+const cdNow = ref(Date.now() / 1000) // 客户端当前秒，每秒刷新（剩余时间本地自算，零漂移）
+const cdWidgetShown = ref(true) // 主界面居中沙漏浮层是否展开（收起后缩为顶栏徽章）
+const cdDirty = ref(false) // 倒计时集合有变化，桌面挂件需要刷新重弹
+
+function fmtCd(sec) {
+  const s = Math.max(0, Math.floor(sec))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const ss = s % 60
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+}
+
+function cdRem(it) { return Math.max(0, (it.end || 0) - cdNow.value) }
+function cdPct(it) {
+  const total = it.total || 0
+  if (total <= 0) return 100
+  return Math.max(0, Math.min(100, (cdRem(it) / total) * 100))
+}
+
+// ---- 桌面挂件联动（最小化弹出 / 常驻模式） ----
+let cdWidgetOut = false // 挂件当前是否已弹出（前端视角）
+async function watchCdWidget() {
+  const active = cdList.value.length > 0 && settings.cdWidgetOn
+  if (!active) {
+    if (cdWidgetOut) { cdWidgetOut = false; HideCdWidget().catch(() => {}) }
+    return
+  }
+  if (settings.cdWidgetAlwaysOn) {
+    // 常驻模式：主界面在前台也一直挂着（集合变化时刷新内容）
+    if (!cdWidgetOut || cdDirty.value) {
+      cdWidgetOut = true
+      cdDirty.value = false
+      ShowCdWidget().catch(() => {})
+    }
+    return
+  }
+  let minim = false
+  try { minim = await WindowIsMinimised() } catch (e) { return }
+  if (!minim) {
+    // 主窗口回前台：挂件退场（Go 端用户手动关过的标记保留）
+    if (cdWidgetOut) { cdWidgetOut = false; HideCdWidget().catch(() => {}) }
+    cdDirty.value = false
+    return
+  }
+  // 最小化且倒计时进行中：首次弹 / 集合变化强制刷新（Go 端 ShowCdWidget 会杀旧弹新）
+  if (!cdWidgetOut || cdDirty.value) {
+    cdWidgetOut = true
+    cdDirty.value = false
+    ShowCdWidget().catch(() => {})
+  }
+}
+
+async function pollCd() {
+  try {
+    const list = await ListCountdowns()
+    cdList.value = Array.isArray(list) ? list : []
+    cdNow.value = Date.now() / 1000
+  } catch (e) { /* 后端未就绪忽略 */ }
+  watchCdWidget()
+}
+
+async function openCountdown() {
+  cdVisible.value = true
+  await pollCd()
+}
+
+async function startCd(minutes, title) {
+  const sec = Math.round(minutes * 60)
+  if (sec <= 0) return
+  await StartCountdown(sec, title || '')
+  cdVisible.value = false
+  cdWidgetShown.value = true
+  cdDirty.value = true
+  ElMessage.success(`倒计时 ${minutes} 分钟已开始`)
+  pollCd()
+}
+
+async function cancelCd(id) {
+  await CancelCountdown(id || '')
+  cdVisible.value = false
+  cdDirty.value = true
+  ElMessage.success('已取消倒计时')
+  pollCd()
 }
 
 // 当前月有官方数据年份的休/班标记；没有就跳过（如 2028 年未发布）
@@ -786,6 +1066,29 @@ async function delCurrentMemo() {
   ElMessage.success('已删除')
 }
 
+// 单条备忘复制 / 导出
+async function copyMemo() {
+  flushMemoSave()
+  try {
+    await navigator.clipboard.writeText(currentMemo.content || '')
+    ElMessage.success('已复制到剪贴板')
+  } catch (e) {
+    ElMessage.error('复制失败')
+  }
+}
+function exportMemo() {
+  flushMemoSave()
+  const content = currentMemo.content || ''
+  const title = memoTitle({ content, updatedAt: currentMemo.updatedAt || '' }).replace(/[\\/:*?"<>|]/g, '_').slice(0, 30) || '备忘'
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${title}.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 const weekdayOptions = [
   { value: 1, label: '一' }, { value: 2, label: '二' }, { value: 3, label: '三' },
   { value: 4, label: '四' }, { value: 5, label: '五' }, { value: 6, label: '六' },
@@ -806,7 +1109,17 @@ const editorVisible = ref(false)
 const genVisible = ref(false)
 const genLoading = ref(false)
 const settingsVisible = ref(false)
-const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '', accentColor: '' })
+const settings = reactive({ theme: 'light', musicPath: '', volume: 0.8, alertBg: '', accentColor: '', wakeEnabled: false, autoStopMin: 3, cdWidgetOn: true, cdWidgetAlwaysOn: false, snoozeMin: 5, snoozeMax: 0 })
+
+// 响铃自动停：开关与分钟数拆成正负语义（开=N 分钟，关=-1 不限）
+const autoStopOn = computed({
+  get: () => settings.autoStopMin > 0,
+  set: v => { settings.autoStopMin = v ? (settings.autoStopMin > 0 ? settings.autoStopMin : 3) : -1 },
+})
+const autoStopMin = computed({
+  get: () => Math.max(1, settings.autoStopMin || 3),
+  set: v => { if (v >= 1) settings.autoStopMin = Math.round(v) },
+})
 
 // ---------- 自定义主题色 ----------
 const accentPresets = [
@@ -860,8 +1173,17 @@ const filterOptions = [
   { key: 'on', label: '启用中' },
   { key: 'off', label: '已停用' },
 ]
+const tagFilter = ref('') // 标签筛选；''=全部
+const tagOptions = computed(() => {
+  const set = new Set()
+  for (const a of alarms.value) {
+    if (a.tag) set.add(a.tag)
+  }
+  return [...set]
+})
 const filteredAlarms = computed(() => {
   let arr = alarms.value
+  if (tagFilter.value) arr = arr.filter(a => a.tag === tagFilter.value)
   if (filterMode.value === 'on') arr = arr.filter(a => a.enabled)
   else if (filterMode.value === 'off') arr = arr.filter(a => !a.enabled)
   const q = searchText.value.trim().toLowerCase()
@@ -870,7 +1192,8 @@ const filteredAlarms = computed(() => {
       (a.title || '').toLowerCase().includes(q) ||
       (a.note || '').toLowerCase().includes(q) ||
       (a.time || '').includes(q) ||
-      (a.date || '').includes(q))
+      (a.date || '').includes(q) ||
+      (a.tag || '').toLowerCase().includes(q))
   }
   return arr
 })
@@ -921,6 +1244,7 @@ const form = reactive({
   timeDate: new Date(2020, 0, 1, 8, 0), dateDate: '', weekdays: [1, 2, 3, 4, 5],
   timeList: [],  // 新建时可攒多个时间点，保存时批量创建
   musicPath: '', // 独立铃声；空=跟随全局设置
+  tag: '',       // 分组标签（如 工作/生活）；空=无标签
 })
 
 const gen = reactive({
@@ -986,6 +1310,12 @@ onMounted(async () => {
     settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
     settings.alertBg = s.alertBg || ''
     settings.accentColor = s.accentColor || ''
+    settings.wakeEnabled = !!s.wakeEnabled
+    settings.autoStopMin = typeof s.autoStopMin === 'number' ? s.autoStopMin : 3
+    settings.cdWidgetOn = s.cdWidgetOn !== false
+    settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
+    settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
+    settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
     volumePct.value = Math.round(settings.volume * 100)
   } catch (e) { /* 用默认皮肤 */ }
   applyTheme(settings.theme)
@@ -993,11 +1323,24 @@ onMounted(async () => {
   autoStart.value = await GetAutoStart().catch(() => false)
   await refresh()
   EventsOn('alarms:changed', refresh)
+  // 倒计时：每秒轮询剩余时间；完成事件弹提示
+  setInterval(pollCd, 1000)
+  EventsOn('countdown:done', () => {
+    ElMessage.success('⏰ 倒计时时间到！')
+    cdDirty.value = true
+    pollCd()
+  })
+  // 重启后恢复的倒计时：提示一下并刷新列表
+  EventsOn('countdown:restored', () => {
+    ElMessage.info('⏳ 已恢复上次未完成的倒计时')
+    pollCd()
+  })
 })
 
 function repeatText(row) {
   if (row.repeat === 'once') return row.date || '一次'
   if (row.repeat === 'daily') return '每天'
+  if (row.repeat === 'workday') return '工作日'
   if (row.repeat === 'weekly') {
     const map = { 0: '日', 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六' }
     const ws = [...(row.weekdays || [])].sort().map(d => '周' + map[d]).join(' ')
@@ -1024,6 +1367,7 @@ function openEditor(row) {
     form.dateDate = row.date || ''
     form.weekdays = [...(row.weekdays || [1, 2, 3, 4, 5])]
     form.musicPath = row.musicPath || ''
+    form.tag = row.tag || ''
     const [h, m] = (row.time || '08:00').split(':').map(Number)
     form.timeDate = new Date(2020, 0, 1, h, m)
   } else {
@@ -1036,6 +1380,7 @@ function openEditor(row) {
     form.weekdays = [1, 2, 3, 4, 5]
     form.timeDate = new Date(2020, 0, 1, 8, 0)
     form.musicPath = ''
+    form.tag = ''
   }
   editorVisible.value = true
 }
@@ -1066,6 +1411,7 @@ async function saveEditor() {
       time: t,
       weekdays: form.repeat === 'weekly' ? [...form.weekdays] : [],
       musicPath: form.musicPath || '',
+      tag: (form.tag || '').trim(),
     })
     n++
   }
@@ -1152,6 +1498,12 @@ async function openSettings() {
   settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
   settings.alertBg = s.alertBg || ''
   settings.accentColor = s.accentColor || ''
+  settings.wakeEnabled = !!s.wakeEnabled
+  settings.autoStopMin = typeof s.autoStopMin === 'number' ? s.autoStopMin : 3
+  settings.cdWidgetOn = s.cdWidgetOn !== false
+  settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
+  settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
+  settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
   volumePct.value = Math.round(settings.volume * 100)
   autoStart.value = await GetAutoStart().catch(() => false)
   settingsVisible.value = true
@@ -1179,10 +1531,90 @@ async function pickAlertBg() {
 
 async function saveSettings() {
   settings.volume = volumePct.value / 100
-  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg, accentColor: settings.accentColor })
+  await SaveSettings({ theme: settings.theme, musicPath: settings.musicPath, volume: settings.volume, alertBg: settings.alertBg, accentColor: settings.accentColor, wakeEnabled: settings.wakeEnabled, autoStopMin: settings.autoStopMin, cdWidgetOn: settings.cdWidgetOn, cdWidgetAlwaysOn: settings.cdWidgetAlwaysOn, snoozeMin: settings.snoozeMin, snoozeMax: settings.snoozeMax })
   applyAccent(settings.accentColor)
   settingsVisible.value = false
   ElMessage.success('已保存')
+}
+
+// ---------- 唤醒自检 ----------
+async function doDetectWake() {
+  ElMessage.info('正在检测系统唤醒计时器设置…')
+  const msg = await DetectWakeSupport().catch(() => '检测失败')
+  ElMessageBox.alert(msg, '唤醒能力检测结果', { confirmButtonText: '知道了', roundButton: true }).catch(() => {})
+}
+
+// ---------- 触发记录 ----------
+const histVisible = ref(false)
+const histList = ref([])
+const histKindText = { fired: '响铃', catchup: '补响', skipped: '假日跳过', snooze: '贪睡', countdown: '倒计时' }
+async function openHistory() {
+  try {
+    const list = await GetHistory(200)
+    histList.value = Array.isArray(list) ? list : []
+  } catch (e) { histList.value = [] }
+  histVisible.value = true
+}
+async function doClearHistory() {
+  try {
+    await ElMessageBox.confirm('确定清空全部触发记录吗？此操作不可恢复。', '清空记录', { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消', roundButton: true })
+  } catch (e) { return }
+  await ClearHistory().catch(() => {})
+  histList.value = []
+  ElMessage.success('已清空')
+}
+function histKindTag(kind) {
+  // 徽章颜色：响铃/补响=成功，跳过=信息，贪睡/倒计时=警告
+  if (kind === 'fired' || kind === 'catchup') return 'success'
+  if (kind === 'skipped') return 'info'
+  return 'warning'
+}
+
+// ---------- 数据备份 ----------
+async function doExportBackup() {
+  try {
+    const path = await ExportBackup()
+    if (!path) return // 用户取消
+    ElMessage.success('备份已导出：' + path)
+  } catch (e) {
+    ElMessage.error('导出失败：' + e)
+  }
+}
+
+async function doImportBackup() {
+  try {
+    await ElMessageBox.confirm(
+      '导入会用备份文件里的内容整体替换当前的闹钟、备忘录和设置，确定继续吗？',
+      '导入恢复',
+      { confirmButtonText: '确定导入', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch (e) { return } // 用户取消
+  try {
+    const summary = await ImportBackup()
+    if (!summary) return // 用户取消选择文件
+    // 设置可能被覆盖：重新加载并应用皮肤/主题色
+    try {
+      const s = await GetSettings()
+      settings.theme = s.theme || 'light'
+      settings.musicPath = s.musicPath || ''
+      settings.volume = typeof s.volume === 'number' ? s.volume : 0.8
+      settings.alertBg = s.alertBg || ''
+      settings.accentColor = s.accentColor || ''
+      settings.wakeEnabled = !!s.wakeEnabled
+      settings.autoStopMin = typeof s.autoStopMin === 'number' ? s.autoStopMin : 3
+      settings.cdWidgetOn = s.cdWidgetOn !== false
+      settings.cdWidgetAlwaysOn = !!s.cdWidgetAlwaysOn
+      settings.snoozeMin = typeof s.snoozeMin === 'number' && s.snoozeMin > 0 ? s.snoozeMin : 5
+      settings.snoozeMax = typeof s.snoozeMax === 'number' ? s.snoozeMax : 0
+      volumePct.value = Math.round(settings.volume * 100)
+      applyTheme(settings.theme)
+      applyAccent(settings.accentColor)
+    } catch (e2) { /* 皮肤刷新失败不影响导入结果 */ }
+    await refresh()
+    ElMessage.success(summary)
+  } catch (e) {
+    ElMessage.error(String(e))
+  }
 }
 
 // 关闭任一弹窗时停掉试听，避免音乐在后台一直响
@@ -1249,6 +1681,7 @@ async function confirmQuit() {
   color: var(--accent);
   font-size: 17px;
   cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
   transition: transform 0.15s, background 0.15s;
 }
 .icon-btn:hover { transform: scale(1.08); }
@@ -1289,6 +1722,43 @@ async function confirmQuit() {
 
 /* ---- 列表 ---- */
 .list-wrap { flex: 1; padding: 16px 24px 20px; min-height: 0; display: flex; flex-direction: column; }
+
+/* 标签筛选 chips */
+.tag-filter {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 10px; flex: none;
+}
+.tag-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--line, rgba(0,0,0,0.1));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tag-chip:hover { color: var(--accent); border-color: var(--accent); }
+.tag-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* 触发记录弹窗 */
+.hist-list { max-height: 420px; overflow-y: auto; padding: 2px 4px; }
+.hist-empty { padding: 30px 10px; text-align: center; color: var(--ink-2); font-size: 14px; }
+.hist-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 14px;
+}
+.hist-row:last-child { border-bottom: none; }
+.hist-tag { flex: none; }
+.hist-title { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.hist-note { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.hist-time { margin-left: auto; flex: none; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* 搜索/筛选工具条 */
 .list-toolbar {
@@ -1390,8 +1860,18 @@ async function confirmQuit() {
   border-radius: 50%;
   border: 2px solid var(--border);
 }
-.skin-row :deep(.el-color-picker__color.is-null) { border-radius: 50%; }
+.skin-row :deep(.el-color-picker__color.is-null) {
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
 .skin-row :deep(.el-color-picker__color-inner) { border-radius: 50%; }
+/* 空状态的 ×：默认靠 text-align 基线排，强制成两轴居中 */
+.skin-row :deep(.el-color-picker__empty) {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  margin: 0;
+}
 
 .music-row { display: flex; align-items: center; gap: 8px; }
 .music-block { display: flex; flex-direction: column; gap: 8px; width: 100%; }
@@ -1621,6 +2101,162 @@ async function confirmQuit() {
 .dd-btn:hover { background: var(--accent); color: #fff; }
 .dd-btn.red:hover { background: var(--danger); }
 
+/* ---- 快速倒计时 ---- */
+.cd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cd-chip:hover { filter: brightness(1.06); }
+.cd-active {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 0;
+}
+.cd-big {
+  font-size: 56px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+.cd-presets { padding: 4px 0; }
+.cd-note-input {
+  width: 100%;
+  padding: 9px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-solid);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cd-note-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cd-active-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px dashed var(--border);
+}
+.cd-active-row:last-of-type { border-bottom: none; }
+.cd-active-name { flex: 1; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-active-time { font-size: 26px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.cd-active-tip { margin-top: 10px; font-size: var(--fs-sm); color: var(--ink-soft, #999); text-align: center; }
+.cd-divider { height: 1px; background: var(--border); margin: 14px 0; }
+.cd-float-title { font-weight: 700; color: var(--ink); font-size: var(--fs-lg); }
+.cd-float-list { width: 230px; max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.cd-float-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.cd-float-row-name { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-float-row-time { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* 倒计时居中沙漏浮层 */
+.cd-float {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 40px 20px;
+  background: var(--panel-solid);
+  border-radius: 24px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.22), var(--shadow);
+  pointer-events: auto;
+}
+.cd-hg { width: 56px; height: 74px; }
+.cd-hg-frame {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.cd-hg-sand-top {
+  fill: var(--accent);
+  transform-origin: 24px 27.5px;
+  animation: cd-sand-top 4s linear infinite;
+}
+.cd-hg-stream {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 3 4;
+  animation: cd-stream 0.6s linear infinite, cd-fade 4s linear infinite;
+}
+.cd-hg-sand-btm {
+  fill: var(--accent);
+  transform-origin: 24px 54px;
+  transform: scaleY(0);
+  animation: cd-sand-btm 4s linear infinite;
+}
+@keyframes cd-sand-top {
+  0% { transform: scaleY(1); }
+  88% { transform: scaleY(0.06); }
+  100% { transform: scaleY(0.06); }
+}
+@keyframes cd-sand-btm {
+  0% { transform: scaleY(0); }
+  12% { transform: scaleY(0); }
+  88% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+@keyframes cd-stream {
+  to { stroke-dashoffset: -7; }
+}
+@keyframes cd-fade {
+  0%, 84% { opacity: 1; }
+  92%, 100% { opacity: 0; }
+}
+.cd-float-time {
+  font-size: 44px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+.cd-float-bar {
+  width: 200px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.cd-float-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+.cd-float-tip { font-size: var(--fs-sm); color: var(--ink-soft, #999); }
+.cd-float-actions { display: flex; gap: 10px; margin-top: 4px; }
+.pop-enter-active, .pop-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
+.pop-enter-from, .pop-leave-to { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+
 /* ---- 备忘录 ---- */
 .memo-dialog-title { font-size: var(--fs-lg); font-weight: 700; color: var(--ink); }
 .memo-wrap {
@@ -1671,6 +2307,7 @@ async function confirmQuit() {
 }
 .memo-add:hover { filter: brightness(1.1); }
 .memo-list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+.memo-foot-btns { display: flex; gap: 8px; }
 .memo-item {
   padding: 10px 12px;
   border-radius: var(--r-md);

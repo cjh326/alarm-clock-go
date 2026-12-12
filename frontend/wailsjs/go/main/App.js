@@ -26,8 +26,48 @@ export function GetAlarms() {
   return window['go']['main']['App']['GetAlarms']();
 }
 
+export function GetHistory(arg1) {
+  return window['go']['main']['App']['GetHistory'](arg1);
+}
+
+export function ClearHistory() {
+  return window['go']['main']['App']['ClearHistory']();
+}
+
+export function DetectWakeSupport() {
+  return window['go']['main']['App']['DetectWakeSupport']();
+}
+
 export function GetHolidayCalendar(arg1) {
   return window['go']['main']['App']['GetHolidayCalendar'](arg1);
+}
+
+export function CancelCountdown(arg1) {
+  return window['go']['main']['App']['CancelCountdown'](arg1);
+}
+
+export function ListCountdowns() {
+  return window['go']['main']['App']['ListCountdowns']();
+}
+
+export function ExportBackup() {
+  return window['go']['main']['App']['ExportBackup']();
+}
+
+export function ImportBackup() {
+  return window['go']['main']['App']['ImportBackup']();
+}
+
+export function ShowCdWidget() {
+  return window['go']['main']['App']['ShowCdWidget']();
+}
+
+export function HideCdWidget() {
+  return window['go']['main']['App']['HideCdWidget']();
+}
+
+export function StartCountdown(arg1, arg2) {
+  return window['go']['main']['App']['StartCountdown'](arg1, arg2);
 }
 
 export function GetAutoStart() {

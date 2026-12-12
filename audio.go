@@ -76,12 +76,19 @@ func initAlertAudio(p *alertParams) {
 		return
 	}
 	alertAudioReady.Store(true)
+	// 响铃期间阻止系统睡眠（含锁屏熄屏；进程退出自动恢复，无需清理）
+	keepSystemAwake(true)
 	volumeCtl := &effects.Volume{
 		Streamer: beep.Loop(-1, streamer),
 		Base:     2,
 		Volume:   volumeToDB(p.Volume),
 	}
 	speaker.Play(volumeCtl)
+
+	// 自动停铃：到点静音（窗口保持，等用户手动关闭）
+	if p.AutoStopMin > 0 {
+		time.AfterFunc(time.Duration(p.AutoStopMin)*time.Minute, stopAlertMusic)
+	}
 }
 
 // stopAlertMusic 弹框进程退出时彻底关闭音频设备（未初始化时安全跳过）

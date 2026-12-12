@@ -14,7 +14,27 @@ export function DeleteNote(arg1:string):Promise<boolean>;
 
 export function GetAlarms():Promise<Array<main.Alarm>>;
 
+export function GetHistory(arg1:number):Promise<Array<any>>;
+
+export function ClearHistory():Promise<void>;
+
+export function DetectWakeSupport():Promise<string>;
+
 export function GetHolidayCalendar(arg1:number):Promise<main.HolidayCalendar>;
+
+export function CancelCountdown(arg1:string):Promise<void>;
+
+export function ListCountdowns():Promise<Array<any>>;
+
+export function ExportBackup():Promise<string>;
+
+export function ImportBackup():Promise<string>;
+
+export function ShowCdWidget():Promise<void>;
+
+export function HideCdWidget():Promise<void>;
+
+export function StartCountdown(arg1:number,arg2:string):Promise<string>;
 
 export function GetAutoStart():Promise<boolean>;
 
