@@ -116,6 +116,12 @@ func (c *AlertController) Info() map[string]string {
 func (c *AlertController) Quit() {
 	stopAlertMusic()
 	runtime.Quit(c.ctx)
+	// runtime.Quit 在独立弹框进程（Frameless+Fullscreen）偶发退不干净，
+	// 表现为「我知道了」要点两次才关。800ms 后强杀兜底（挂件同款修法）
+	go func() {
+		time.Sleep(800 * time.Millisecond)
+		os.Exit(0)
+	}()
 }
 
 // Snooze 贪睡：写请求文件（主进程在弹框进程退出后读取重排）再关窗。
@@ -136,6 +142,11 @@ func (c *AlertController) Snooze() {
 	}
 	stopAlertMusic()
 	runtime.Quit(c.ctx)
+	// 同 Quit：强杀兜底防退不干净（snooze 文件在 Quit 前已写好，强杀无副作用）
+	go func() {
+		time.Sleep(800 * time.Millisecond)
+		os.Exit(0)
+	}()
 }
 
 func startAlertWindow(p *alertParams) {

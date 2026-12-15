@@ -47,16 +47,7 @@ type Store struct {
 	alarms   []Alarm
 	settings Settings
 	notes    []Note // 备忘录
-	history  []HistEntry
 	countdays []Countday // 倒数日
-}
-
-// HistEntry 触发历史记录（闹钟响铃/补响/假日跳过/贪睡/倒计时结束）
-type HistEntry struct {
-	Time  string `json:"time"`           // 2006-01-02 15:04
-	Kind  string `json:"kind"`           // fired=响铃 catchup=补响 skipped=假日跳过 snooze=贪睡 countdown=倒计时
-	Title string `json:"title"`
-	Note  string `json:"note,omitempty"` // 补充说明
 }
 
 func dataDir() string {
@@ -104,7 +95,6 @@ func NewStore() (*Store, error) {
 	s.loadAlarms()
 	s.loadSettings()
 	s.loadNotes()
-	s.loadHistory()
 	s.loadCountdays()
 	return s, nil
 }
@@ -247,55 +237,4 @@ func (s *Store) SaveSettings(st Settings) Settings {
 func newID() string {
 	// 简单可读 ID：时间戳 + 随机后缀，桌面单机够用
 	return "a" + time.Now().Format("20060102150405") + randSuffix()
-}
-
-// ---------- 触发历史 ----------
-
-func (s *Store) historyFile() string { return filepath.Join(s.dir, "history.json") }
-
-func (s *Store) loadHistory() {
-	b, err := os.ReadFile(s.historyFile())
-	if err != nil {
-		return
-	}
-	_ = json.Unmarshal(b, &s.history)
-}
-
-func (s *Store) saveHistoryLocked() {
-	b, _ := json.Marshal(s.history)
-	tmp := s.historyFile() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0644); err == nil {
-		_ = os.Rename(tmp, s.historyFile())
-	}
-}
-
-// AppendHistory 追加一条触发历史；同 Kind+Title+Time（精确到分钟）重复则跳过。最多保留 500 条
-func (s *Store) AppendHistory(kind, title, note string, t time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e := HistEntry{Time: t.Format("2006-01-02 15:04"), Kind: kind, Title: title, Note: note}
-	for _, h := range s.history {
-		if h.Kind == e.Kind && h.Title == e.Title && h.Time == e.Time {
-			return
-		}
-	}
-	s.history = append(s.history, e)
-	if len(s.history) > 500 {
-		s.history = s.history[len(s.history)-500:]
-	}
-	s.saveHistoryLocked()
-}
-
-// GetHistory 最近 limit 条历史（最新在前）；limit<=0 默认 200
-func (s *Store) GetHistory(limit int) []HistEntry {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if limit <= 0 || limit > len(s.history) {
-		limit = len(s.history)
-	}
-	out := make([]HistEntry, 0, limit)
-	for i := len(s.history) - 1; i >= 0 && len(out) < limit; i-- {
-		out = append(out, s.history[i])
-	}
-	return out
 }

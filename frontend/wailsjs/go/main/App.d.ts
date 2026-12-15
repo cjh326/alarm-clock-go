@@ -10,8 +10,6 @@ export function ChooseAlertBg():Promise<string>;
 
 export function ChooseMusic():Promise<string>;
 
-export function ClearHistory():Promise<void>;
-
 export function DeleteAlarms(arg1:Array<string>):Promise<void>;
 
 export function DeleteCountdays(arg1:Array<string>):Promise<boolean>;
@@ -27,8 +25,6 @@ export function GetAlarms():Promise<Array<main.Alarm>>;
 export function GetAutoStart():Promise<boolean>;
 
 export function GetCountdays():Promise<Array<main.Countday>>;
-
-export function GetHistory(arg1:number):Promise<Array<main.HistEntry>>;
 
 export function GetHolidayCalendar(arg1:number):Promise<main.HolidayCalendar>;
 

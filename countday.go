@@ -7,12 +7,13 @@ import (
 
 // Countday 倒数日条目：一个重要日子，显示「还有 / 已过」多少天
 type Countday struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Date        string `json:"date"`        // 目标日 2006-01-02
-	RepeatYearly bool  `json:"repeatYearly"` // 每年重复（生日/纪念日：自动按最近的周年计算）
-	Pinned      bool   `json:"pinned"`       // 置顶
-	CreatedAt   string `json:"createdAt"`    // 2006-01-02 15:04:05
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Date         string   `json:"date"`        // 目标日 2006-01-02
+	RepeatYearly bool     `json:"repeatYearly"` // 每年重复（生日/纪念日：自动按最近的周年计算）
+	Times        []string `json:"times,omitempty"` // 当天提醒时间列表 HH:MM；空 = 当天自动提醒一次（旧行为）
+	Pinned       bool     `json:"pinned"`       // 置顶
+	CreatedAt    string   `json:"createdAt"`    // 2006-01-02 15:04:05
 }
 
 // ── Store 存储 ──

@@ -66,6 +66,19 @@
             <path d="M9.5 15.5l2 2 3.5-3.5"/>
           </svg>
         </button>
+        <button class="icon-btn no-drag" title="放假安排" @click="openHolidayList">
+          <!-- 烟花 SVG -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
+            <path d="M5.8 11.3 2 22l10.7-3.79"/>
+            <path d="M4 3h.01"/>
+            <path d="M22 11h.01"/>
+            <path d="M15 2h.01"/>
+            <path d="M22 20h.01"/>
+            <path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12v1.55c0 1.49.83 2.85 2.15 3.54L21 12"/>
+            <path d="m10 6 .75-2.24A2.9 2.9 0 0 1 13.87 1.8h1.55c1.49 0 2.85.83 3.54 2.15l1.54 1.35"/>
+          </svg>
+        </button>
         <button class="icon-btn no-drag" title="备忘录" @click="openMemo">
           <!-- 记事本 SVG -->
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -82,15 +95,6 @@
                stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
             <line x1="6" y1="21" x2="6" y2="4"/>
             <path d="M6 4h11l-2.5 3.5L17 11H6"/>
-          </svg>
-        </button>
-        <button class="icon-btn no-drag" title="触发记录" @click="openHistory">
-          <!-- 时钟回溯 SVG -->
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-               stroke-linecap="round" stroke-linejoin="round" class="svg-ic">
-            <path d="M3 12a9 9 0 1 0 2.6-6.3"/>
-            <path d="M3 4v4h4"/>
-            <path d="M12 7v5l3 3"/>
           </svg>
         </button>
         <button class="primary-btn" @click="openEditor()">＋ 新建</button>
@@ -208,7 +212,7 @@
     </transition>
 
     <!-- 编辑弹窗 -->
-    <el-dialog v-model="editorVisible" :title="form.id ? '编辑闹钟' : '新建闹钟'" width="480px" destroy-on-close>
+    <el-dialog v-model="editorVisible" :title="form.id ? '编辑闹钟' : '新建闹钟'" width="560px" destroy-on-close>
       <el-form :model="form" label-width="72px" label-position="left">
         <el-form-item label="时间" required>
           <div class="time-multi">
@@ -279,7 +283,7 @@
     </el-dialog>
 
     <!-- 批量生成弹窗 -->
-    <el-dialog v-model="genVisible" title="批量生成闹钟" width="560px" destroy-on-close>
+    <el-dialog v-model="genVisible" title="批量生成闹钟" width="640px" destroy-on-close>
       <el-form :model="gen" label-width="86px" label-position="left">
         <el-form-item label="标题模板">
           <el-input v-model="gen.title" placeholder="支持占位符 {time} {date}，如：第 {time} 节下课" maxlength="30" />
@@ -342,9 +346,8 @@
     </el-dialog>
 
     <!-- 设置弹窗 -->
-    <el-dialog v-model="settingsVisible" title="设置" width="480px" destroy-on-close>
+    <el-dialog v-model="settingsVisible" title="设置" width="560px" destroy-on-close>
       <div class="settings-group">
-        <div class="group-title">外观</div>
         <div class="row-card">
           <span class="row-label">皮肤</span>
           <div class="skin-row">
@@ -379,16 +382,10 @@
             <button class="pill-btn ghost" v-if="settings.alertBg" @click="settings.alertBg = ''">清除</button>
           </div>
         </div>
-        <div class="row-card">
-          <span class="row-label">窗口行为</span>
-          <span class="row-note">无系统标题栏；拖动顶部空白可移动窗口，按钮区旁的「—」为最小化，仅头部红色 ⏻ 才真正退出</span>
-        </div>
       </div>
 
       <div class="settings-group">
-        <div class="group-title">提醒音乐</div>
         <div class="row-card">
-          <span class="row-label">内置音色</span>
           <div class="tone-row">
             <button v-for="t in builtinTones" :key="t.key" class="pill-btn tone-btn"
               :class="{ 'tone-active': settings.musicPath === t.key }"
@@ -420,7 +417,6 @@
       </div>
 
       <div class="settings-group">
-        <div class="group-title">可靠性与贪睡</div>
         <div class="row-card">
           <span class="row-label">最小化时桌面挂件</span>
           <el-switch v-model="settings.cdWidgetOn" />
@@ -429,15 +425,9 @@
           <span class="row-label">挂件常驻桌面</span>
           <el-switch v-model="settings.cdWidgetAlwaysOn" />
         </div>
-        <div class="row-card">
-          <span class="row-note">
-            倒计时进行中把软件最小化后，桌面上居中显示倒计时小挂件（可拖动、位置自动记忆；点 × 只关挂件不影响倒计时）。开「常驻」后主界面在前台挂件也一直挂着。
-          </span>
-        </div>
       </div>
 
       <div class="settings-group">
-        <div class="group-title">数据备份</div>
         <div class="row-card">
           <span class="row-label">导出备份</span>
           <button class="pill-btn ghost" @click="doExportBackup">导出到文件…</button>
@@ -446,15 +436,9 @@
           <span class="row-label">导入恢复</span>
           <button class="pill-btn ghost" @click="doImportBackup">从备份文件恢复…</button>
         </div>
-        <div class="row-card">
-          <span class="row-note">
-            备份包含全部闹钟、备忘录与设置，单文件 JSON，适合换电脑 / 重装系统前备份；导入会用备份内容整体替换当前数据。每天第一次启动也会自动在数据目录 backups/ 里静默存一份（保留最近 10 份）。
-          </span>
-        </div>
       </div>
 
       <div class="settings-group">
-        <div class="group-title">关于</div>
         <div class="row-card">
           <span class="row-label">定时闹钟 GO</span>
           <span class="row-note">v1.6 · Wails + Vue</span>
@@ -467,27 +451,8 @@
       </template>
     </el-dialog>
 
-    <!-- 触发记录 -->
-    <el-dialog v-model="histVisible" title="触发记录" width="620px" :append-to-body="true">
-      <div class="hist-list">
-        <div v-if="!histList.length" class="hist-empty">
-          暂无记录。闹钟响铃、睡眠补响、法定假日跳过、贪睡和倒计时结束都会记在这里。
-        </div>
-        <div v-for="(h, i) in histList" :key="i" class="hist-row">
-          <el-tag :type="histKindTag(h.kind)" size="small" round class="hist-tag">{{ histKindText[h.kind] || h.kind }}</el-tag>
-          <span class="hist-title">{{ h.title }}</span>
-          <span class="hist-note" v-if="h.note">{{ h.note }}</span>
-          <span class="hist-time">{{ h.time }}</span>
-        </div>
-      </div>
-      <template #footer>
-        <el-button v-if="histList.length" round @click="doClearHistory">清空记录</el-button>
-        <el-button round type="primary" @click="histVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
-
     <!-- 放假安排（月历） -->
-    <el-dialog v-model="holidayVisible" width="620px" destroy-on-close>
+    <el-dialog v-model="holidayVisible" width="720px" destroy-on-close>
       <template #header>
         <span class="holiday-dialog-title">放假安排 · 点日期可加闹钟</span>
       </template>
@@ -529,8 +494,32 @@
       </div>
     </el-dialog>
 
+    <!-- 放假安排（独立卡片列表） -->
+    <el-dialog v-model="holListVisible" width="560px" destroy-on-close>
+      <template #header>
+        <span class="holiday-dialog-title">放假安排</span>
+      </template>
+      <div class="hol-cards" v-if="holidayCards.length">
+        <div v-for="(h, i) in holidayCards" :key="h.start + h.name" class="hol-card"
+             :class="{ next: i === 0 && h.status === 'upcoming', live: h.status === 'active' }">
+          <div class="hol-info">
+            <b class="hol-name">{{ h.name }}</b>
+            <span class="hol-range">{{ holidayRange(h) }} · 共 {{ h.days }} 天</span>
+          </div>
+          <div class="hol-count">
+            <span v-if="h.status === 'active'" class="hol-live-text">假期中</span>
+            <template v-else>
+              <b class="hol-num">{{ h.daysUntil }}</b>
+              <span class="hol-unit">天</span>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="holiday-empty" v-else>放假安排加载中…</div>
+    </el-dialog>
+
     <!-- 当天闹钟清单（点日历上有闹钟的日期弹出） -->
-    <el-dialog v-model="dayDetailVisible" width="440px" append-to-body destroy-on-close>
+    <el-dialog v-model="dayDetailVisible" width="520px" append-to-body destroy-on-close>
       <template #header>
         <span class="holiday-dialog-title">{{ dayDetailKey }} · 当天闹钟</span>
       </template>
@@ -559,7 +548,7 @@
     </el-dialog>
 
     <!-- 快速倒计时 -->
-    <el-dialog v-model="cdVisible" width="400px" destroy-on-close>
+    <el-dialog v-model="cdVisible" width="480px" destroy-on-close>
       <template #header>
         <span class="holiday-dialog-title">快速倒计时</span>
       </template>
@@ -588,7 +577,7 @@
     </el-dialog>
 
     <!-- 备忘录 -->
-    <el-dialog v-model="memoVisible" width="840px" top="6vh" destroy-on-close>
+    <el-dialog v-model="memoVisible" width="960px" destroy-on-close>
       <template #header>
         <span class="memo-dialog-title">备忘录</span>
       </template>
@@ -632,7 +621,7 @@
     </el-dialog>
 
     <!-- 倒数日 -->
-    <el-dialog v-model="cdDayVisible" width="640px" top="8vh" destroy-on-close>
+    <el-dialog v-model="cdDayVisible" width="720px" destroy-on-close>
       <template #header>
         <span class="memo-dialog-title">倒数日</span>
       </template>
@@ -653,6 +642,7 @@
                 <span v-if="c.pinned" class="cdday-pin">📌</span>
                 {{ c.title }}
                 <span v-if="c.repeatYearly" class="cdday-yearly">每年</span>
+                <span v-if="c.times && c.times.length" class="cdday-yearly cdday-times-badge">⏰ {{ c.times.join(' / ') }}</span>
               </div>
               <div class="cdday-date">{{ cddayDisplayDate(c) }}</div>
             </div>
@@ -674,7 +664,7 @@
     </el-dialog>
 
     <!-- 倒数日 编辑 -->
-    <el-dialog v-model="cddayEditVisible" width="420px" top="14vh" destroy-on-close append-to-body>
+    <el-dialog v-model="cddayEditVisible" width="500px" destroy-on-close append-to-body>
       <template #header>
         <span class="memo-dialog-title">{{ cddayForm.id ? '编辑倒数日' : '新建倒数日' }}</span>
       </template>
@@ -689,6 +679,17 @@
         <el-form-item label="每年重复">
           <el-switch v-model="cddayForm.repeatYearly" />
           <span class="row-note" style="margin-left: 10px">生日 / 纪念日开启后自动按最近的周年计算天数</span>
+        </el-form-item>
+        <el-form-item label="提醒时间">
+          <div class="cdday-times">
+            <el-tag v-for="(t, i) in cddayForm.times" :key="t" closable size="large"
+                    class="cdday-time-tag" title="点击修改，× 删除"
+                    @close="removeCddayTime(i)" @click="editCddayTime(i)">⏰ {{ t }}</el-tag>
+            <el-time-picker v-model="cdTimePick" value-format="HH:mm" format="HH:mm"
+                            placeholder="选择时间" :clearable="false" style="width: 118px" />
+            <el-button circle type="primary" plain :disabled="!cdTimePick" @click="addCddayTime">＋</el-button>
+          </div>
+          <div class="cdday-times-hint">点时间标签可取出修改，点 × 删除；不填 = 当天自动提醒一次，填了则当天每个时间点各提醒一次</div>
         </el-form-item>
         <el-form-item label="置顶">
           <el-switch v-model="cddayForm.pinned" />
@@ -712,7 +713,7 @@ import {
   GetHolidayYears, GetHolidays, GetHolidayCalendar, GetNotes, SaveNote, DeleteNote,
   GetCountdays, SaveCountday, DeleteCountdays,
   StartCountdown, CancelCountdown, ListCountdowns, ShowCdWidget, HideCdWidget, ExportBackup, ImportBackup,
-  GetHistory, ClearHistory, DetectWakeSupport,
+  DetectWakeSupport,
 } from '../wailsjs/go/main/App'
 import cal, { solarToLunar } from './lunar'
 import { EventsOn, WindowMinimise, WindowIsMinimised } from '../wailsjs/runtime/runtime'
@@ -720,6 +721,7 @@ import { EventsOn, WindowMinimise, WindowIsMinimised } from '../wailsjs/runtime/
 // ---------- 放假安排（月历） ----------
 const holidayVisible = ref(false)
 const holidayYears = ref([])
+const holidayAll = ref([]) // 放假安排卡片列表数据源（全部年份合并）
 const holidayList = ref([])
 const nextHolidayBanner = ref(null)
 const calY = ref(new Date().getFullYear())
@@ -972,11 +974,11 @@ function switchCalYear(y) {
   if (calY.value === y) return
   calY.value = y
   // 跳到该年有假期的第一个月（有数据的话）
-  const list = holidayList.value.length && holidayList.value.some(h => h.start.startsWith(String(y)))
-    ? holidayList.value
+  const list = holidayAll.value.length && holidayAll.value.some(h => h.start.startsWith(String(y)))
+    ? holidayAll.value
     : null
   if (list) {
-    const nx = list.find(h => h.status !== 'past') || list[0]
+    const nx = list.find(h => h.status !== 'past' && h.start.startsWith(String(y))) || list.find(h => h.start.startsWith(String(y)))
     if (nx) calM.value = Number(nx.start.slice(5, 7))
   }
   ensureCalMarks()
@@ -1002,6 +1004,37 @@ async function openHolidays() {
   } catch (e) {
     ElMessage.error('加载放假安排失败：' + e)
   }
+  loadHolidayCards() // 卡片列表后台加载，不阻塞月历
+}
+
+// 放假安排卡片列表（独立弹窗用）：拉全部年份合并，已过去的自动隐藏
+async function loadHolidayCards() {
+  try {
+    if (!holidayYears.value.length) {
+      holidayYears.value = await GetHolidayYears()
+    }
+    const all = []
+    for (const y of [...holidayYears.value].sort((a, b) => a - b)) {
+      const list = await GetHolidays(y)
+      all.push(...list)
+    }
+    holidayAll.value = all
+  } catch (e) { /* 静默：卡片列表加载失败不影响月历 */ }
+}
+
+// 即将到来的假期卡片（最近在最前；第一张 upcoming 高亮为"下一个假期"）
+// 只显示一年内的将来假期：再远的年份不放进来，保持列表聚焦
+const holidayCards = computed(() =>
+  holidayAll.value
+    .filter(h => h.status !== 'past' && (h.status === 'active' || h.daysUntil <= 365))
+    .sort((a, b) => a.start.localeCompare(b.start))
+)
+
+// 独立「放假安排」弹窗
+const holListVisible = ref(false)
+async function openHolidayList() {
+  holListVisible.value = true
+  if (!holidayAll.value.length) await loadHolidayCards()
 }
 
 // "1.1 - 1.3" 格式日期范围
@@ -1164,7 +1197,38 @@ const cdDayVisible = ref(false)
 const countdays = ref([])
 const cddayFilter = ref('all') // all / future / past
 const cddayEditVisible = ref(false)
-const cddayForm = reactive({ id: '', title: '', date: '', repeatYearly: false, pinned: false })
+const cddayForm = reactive({ id: '', title: '', date: '', repeatYearly: false, times: [], pinned: false })
+const cdTimePick = ref(null) // 提醒时间选择器暂存 HH:mm
+
+// addCddayTime 把选中时间加入提醒列表（去重、最多 8 个），并清空选择器
+function addCddayTime() {
+  if (!cdTimePick.value) return
+  if (cddayForm.times.includes(cdTimePick.value)) {
+    ElMessage.warning('该时间点已存在'); return
+  }
+  if (cddayForm.times.length >= 8) {
+    ElMessage.warning('最多 8 个提醒时间'); return
+  }
+  cddayForm.times.push(cdTimePick.value)
+  cddayForm.times.sort()
+  cdTimePick.value = null
+}
+
+// 删除 / 取出修改。close（×）后 click 会冒泡到 tag，用标记防误取下一个
+let cddayTagJustRemoved = false
+function removeCddayTime(i) {
+  cddayTagJustRemoved = true
+  cddayForm.times.splice(i, 1)
+  setTimeout(() => { cddayTagJustRemoved = false }, 0)
+}
+// editCddayTime 点击标签 = 取出到选择器修改（从列表移除，改好再 ＋ 存回）
+function editCddayTime(i) {
+  if (cddayTagJustRemoved) return
+  const t = cddayForm.times[i]
+  if (t === undefined) return
+  cdTimePick.value = t
+  cddayForm.times.splice(i, 1)
+}
 const weekCN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 // cddayDays 距今天数（周年已折算）：今天=0，未来正数，已过去负数
@@ -1206,12 +1270,13 @@ async function openCdday() {
 
 function openCddayEditor(c) {
   if (c) {
-    Object.assign(cddayForm, { id: c.id, title: c.title, date: c.date, repeatYearly: !!c.repeatYearly, pinned: !!c.pinned })
+    Object.assign(cddayForm, { id: c.id, title: c.title, date: c.date, repeatYearly: !!c.repeatYearly, times: Array.isArray(c.times) ? [...c.times] : [], pinned: !!c.pinned })
   } else {
     const t = new Date()
     const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
-    Object.assign(cddayForm, { id: '', title: '', date: today, repeatYearly: false, pinned: false })
+    Object.assign(cddayForm, { id: '', title: '', date: today, repeatYearly: false, times: [], pinned: false })
   }
+  cdTimePick.value = null
   cddayEditVisible.value = true
 }
 
@@ -1777,32 +1842,6 @@ async function saveSettings() {
 // ---------- 唤醒自检 ----------
 // 设置面板已移除唤醒开关与检测入口；DetectWakeSupport 绑定保留备用
 
-// ---------- 触发记录 ----------
-const histVisible = ref(false)
-const histList = ref([])
-const histKindText = { fired: '响铃', catchup: '补响', skipped: '假日跳过', snooze: '贪睡', countdown: '倒计时' }
-async function openHistory() {
-  try {
-    const list = await GetHistory(200)
-    histList.value = Array.isArray(list) ? list : []
-  } catch (e) { histList.value = [] }
-  histVisible.value = true
-}
-async function doClearHistory() {
-  try {
-    await ElMessageBox.confirm('确定清空全部触发记录吗？此操作不可恢复。', '清空记录', { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消', roundButton: true })
-  } catch (e) { return }
-  await ClearHistory().catch(() => {})
-  histList.value = []
-  ElMessage.success('已清空')
-}
-function histKindTag(kind) {
-  // 徽章颜色：响铃/补响=成功，跳过=信息，贪睡/倒计时=警告
-  if (kind === 'fired' || kind === 'catchup') return 'success'
-  if (kind === 'skipped') return 'info'
-  return 'warning'
-}
-
 // ---------- 数据备份 ----------
 async function doExportBackup() {
   try {
@@ -1979,21 +2018,6 @@ async function confirmQuit() {
   color: #fff;
 }
 
-/* 触发记录弹窗 */
-.hist-list { max-height: 420px; overflow-y: auto; padding: 2px 4px; }
-.hist-empty { padding: 30px 10px; text-align: center; color: var(--ink-2); font-size: 14px; }
-.hist-row {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 4px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-  font-size: 14px;
-}
-.hist-row:last-child { border-bottom: none; }
-.hist-tag { flex: none; }
-.hist-title { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-.hist-note { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.hist-time { margin-left: auto; flex: none; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-
 /* 搜索/筛选工具条 */
 .list-toolbar {
   display: flex; align-items: center; gap: 12px;
@@ -2093,11 +2117,6 @@ async function confirmQuit() {
 
 /* ---- 设置面板：iOS 分组列表 ---- */
 .settings-group { margin-bottom: 18px; }
-.group-title {
-  font-size: var(--fs-xs); color: var(--ink-2);
-  text-transform: uppercase; letter-spacing: 1px;
-  margin: 0 4px 8px;
-}
 .row-card {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 16px;
@@ -2224,6 +2243,36 @@ async function confirmQuit() {
   color: var(--accent);
 }
 .cal-next-count.live { color: var(--success); }
+/* 假期卡片列表（下一个假期高亮排最前） */
+.hol-cards {
+  display: flex; flex-direction: column; gap: 8px;
+  margin-bottom: 12px;
+  max-height: 252px; overflow-y: auto;
+}
+.hol-card {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  flex: none;
+}
+.hol-card.next {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.hol-card.live { border-color: var(--success); }
+.hol-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hol-name { font-size: var(--fs-md); font-weight: 700; color: var(--ink); }
+.hol-range { font-size: var(--fs-xs); color: var(--ink-2); }
+.hol-count { display: flex; align-items: baseline; gap: 3px; flex: none; }
+.hol-num {
+  font-size: 26px; font-weight: 800; line-height: 1;
+  color: var(--accent); font-variant-numeric: tabular-nums;
+}
+.hol-card.live .hol-num { color: var(--success); }
+.hol-unit { font-size: var(--fs-xs); color: var(--ink-2); }
+.hol-live-text { font-size: var(--fs-md); font-weight: 700; color: var(--success); }
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -2671,6 +2720,11 @@ async function confirmQuit() {
   color: var(--accent);
   background: var(--accent-soft);
 }
+.cdday-times-badge { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* 弹窗：当天提醒时间编辑 */
+.cdday-times { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
+.cdday-time-tag { background: var(--accent-soft); border: none; color: var(--accent); font-weight: 600; }
+.cdday-times-hint { width: 100%; font-size: var(--fs-xs); color: var(--ink-2); margin-top: 6px; line-height: 1.5; }
 .cdday-date { font-size: var(--fs-xs); color: var(--ink-2); margin-top: 4px; }
 .cdday-num { font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; cursor: pointer; }
 .cdday-num b { font-size: 22px; font-weight: 800; color: var(--accent); margin: 0 2px; }
@@ -2695,5 +2749,16 @@ async function confirmQuit() {
   min-height: 200px;
   color: var(--ink-2);
   font-size: var(--fs-sm);
+}
+</style>
+
+<style>
+/* ---- 全局：所有弹窗水平+垂直居中（Element Plus 默认偏上，这里统一压中） ----
+   .el-overlay-dialog 改 flex、.el-dialog margin auto：内容超高时仍能正常滚动，不裁剪 */
+.el-overlay-dialog {
+  display: flex;
+}
+.el-dialog {
+  margin: auto !important;
 }
 </style>

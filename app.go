@@ -335,19 +335,6 @@ func (a *App) QuitApp() {
 	runtime.Quit(a.ctx)
 }
 
-// GetHistory 触发历史（响铃/补响/假日跳过/贪睡/倒计时），最新在前
-func (a *App) GetHistory(limit int) []HistEntry {
-	return a.store.GetHistory(limit)
-}
-
-// ClearHistory 清空触发历史
-func (a *App) ClearHistory() {
-	a.store.mu.Lock()
-	a.store.history = nil
-	a.store.saveHistoryLocked()
-	a.store.mu.Unlock()
-}
-
 // DetectWakeSupport 检测系统是否允许唤醒计时器（睡眠唤醒功能依赖它），返回结论文案
 func (a *App) DetectWakeSupport() string {
 	out, err := exec.Command("powercfg", "/q", "SCHEME_CURRENT", "SUB_SLEEP", "RTCWAKE").CombinedOutput()
@@ -447,11 +434,10 @@ func (a *App) spawnAlert(alarm Alarm, snoozeCount int) {
 		}
 		_ = cmd.Wait() // 等提醒窗口关闭再解锁该闹钟
 
-		// 贪睡请求：弹框进程点「再睡 N 分钟」时会写 snooze-<id>.json 后退出
-		if next, count, ok := a.consumeSnooze(alarm.ID); ok {
-			a.store.AppendHistory("snooze", alarm.Title, "贪睡，稍后重响", time.Now())
-			a.alertMu.Lock()
-			delete(a.alerting, alarm.ID)
+	// 贪睡请求：弹框进程点「再睡 N 分钟」时会写 snooze-<id>.json 后退出
+	if next, count, ok := a.consumeSnooze(alarm.ID); ok {
+		a.alertMu.Lock()
+		delete(a.alerting, alarm.ID)
 			a.alertMu.Unlock()
 			time.Sleep(time.Until(next)) // 到点重新弹框（弹框参数不变，可继续贪睡）
 			a.spawnAlert(alarm, count)
@@ -599,7 +585,6 @@ func (a *App) finishCountdown(id string) {
 	if !ok {
 		return
 	}
-	a.store.AppendHistory("countdown", defaultIfEmpty(title, "倒计时"), "倒计时结束", time.Now())
 	a.SpawnAlert(Alarm{
 		ID:    "cd-" + time.Now().Format("20060102150405"),
 		Title: defaultIfEmpty(title, "倒计时结束"),

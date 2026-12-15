@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"time"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -52,18 +53,12 @@ func (s *Scheduler) check(now time.Time) {
 		}
 		if matchAlarm(a, now) {
 			s.store.MarkFired(a.ID, now)
-			s.store.AppendHistory("fired", a.Title, "", now)
 			if a.Repeat == "once" {
 				// 一次性闹钟触发后自动停用，保留记录
 				s.store.SetEnabled([]string{a.ID}, false)
 				changed = true
 			}
 			go s.app.SpawnAlert(a)
-		} else if a.Repeat == "workday" {
-			// 工作日闹钟恰逢法定假日：记一条「假日跳过」，让用户看得到（去重靠 Kind+Title+分钟）
-			if h, m := parseTime(a.Time); h >= 0 && now.Hour() == h && now.Minute() == m && !isWorkday(now) {
-				s.store.AppendHistory("skipped", a.Title, "法定假日自动跳过", now)
-			}
 		}
 	}
 	if changed {
@@ -89,7 +84,6 @@ func (s *Scheduler) catchUpMissed(now time.Time) {
 			}
 			if matchAlarm(a, t) {
 				s.store.MarkFired(a.ID, t)
-				s.store.AppendHistory("catchup", a.Title, "睡眠中错过，自动补响", t)
 				if a.Repeat == "once" {
 					s.store.SetEnabled([]string{a.ID}, false)
 					changed = true
@@ -104,18 +98,40 @@ func (s *Scheduler) catchUpMissed(now time.Time) {
 	}
 }
 
-// checkCountdays 倒数日当天提醒：目标日（周年折算后）= 今天且今天没提醒过 → 弹框 + 记历史
+// checkCountdays 倒数日当天提醒：
+//   - Times 非空：当天逐个指定时间点弹框（HH:MM 到点即弹，错过开机后补弹），按「id|日期|时间」去重
+//   - Times 为空：保持旧行为——当天第一次 tick 就弹，按「id|日期」去重
 func (s *Scheduler) checkCountdays(now time.Time) {
 	today := now.Format("2006-01-02")
+	hm := now.Format("15:04")
 	for _, c := range s.store.ListCountdays() {
 		if countdayDaysUntil(c, now) != 0 {
 			continue
 		}
+		if len(c.Times) > 0 {
+			// 指定时间模式：每个时间点独立提醒（上午一次晚上一次才有意义）
+			for _, t := range c.Times {
+				key := c.ID + "|" + today + "|" + t
+				if s.cdAlerted[key] == today {
+					continue // 这个时间点今天已提醒过
+				}
+				if hm < t {
+					continue // 还没到点（HH:MM 字符串比较即时间比较）
+				}
+				s.cdAlerted[key] = today
+				s.app.SpawnAlert(Alarm{
+					ID:    "cntd-" + c.ID + "-" + today + "-" + strings.ReplaceAll(t, ":", ""),
+					Title: "📅 " + c.Title,
+					Note:  "今天是「" + c.Title + "」的日子！",
+				})
+			}
+			continue
+		}
+		// 默认模式（未指定时间）：当天自动提醒一次
 		if s.cdAlerted[c.ID] == today {
-			continue // 今天已经提醒过
+			continue
 		}
 		s.cdAlerted[c.ID] = today
-		s.store.AppendHistory("countday", c.Title, "今天是一个重要的日子", now)
 		s.app.SpawnAlert(Alarm{
 			ID:    "cntd-" + c.ID + "-" + today,
 			Title: "📅 " + c.Title,

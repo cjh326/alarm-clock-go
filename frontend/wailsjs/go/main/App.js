@@ -18,10 +18,6 @@ export function ChooseMusic() {
   return window['go']['main']['App']['ChooseMusic']();
 }
 
-export function ClearHistory() {
-  return window['go']['main']['App']['ClearHistory']();
-}
-
 export function DeleteAlarms(arg1) {
   return window['go']['main']['App']['DeleteAlarms'](arg1);
 }
@@ -52,10 +48,6 @@ export function GetAutoStart() {
 
 export function GetCountdays() {
   return window['go']['main']['App']['GetCountdays']();
-}
-
-export function GetHistory(arg1) {
-  return window['go']['main']['App']['GetHistory'](arg1);
 }
 
 export function GetHolidayCalendar(arg1) {

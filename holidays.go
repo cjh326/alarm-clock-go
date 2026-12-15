@@ -97,62 +97,18 @@ func getHolidayData(year int) []Holiday {
 }
 
 // refreshHolidays 从 holiday-cn（GitHub 开源项目，紧跟官方通知更新）拉取当年+次年数据。
-// 只拉内置没有的年份；失败静默用内置/缓存兜底，不影响任何功能
+// 始终刷新（国务院发布新修订/调整时自动同步到缓存），失败静默用内置兜底，不影响任何功能
 func refreshHolidays() {
 	thisYear := time.Now().Year()
 	client := &http.Client{Timeout: 8 * time.Second}
 	fetched := map[int][]Holiday{}
 	for _, y := range []int{thisYear, thisYear + 1} {
-		if len(getHolidayData(y)) > 0 {
-			continue // 内置/缓存已有，不重复拉
+		hs, ok := fetchHolidayYear(client, y, "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/%d.json")
+		if !ok {
+			// 直连失败换 jsdelivr 镜像再试一次
+			hs, ok = fetchHolidayYear(client, y, "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/%d.json")
 		}
-		url := fmt.Sprintf("https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/%d.json", y)
-		resp, err := client.Get(url)
-		if err != nil {
-			return // 第一个都连不上（无网/被墙），后面别浪费时间
-		}
-		b, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil || resp.StatusCode != 200 {
-			continue
-		}
-		var doc struct {
-			Days []struct {
-				Name     string `json:"name"`
-				Date     string `json:"date"`
-				IsOffDay bool   `json:"isOffDay"`
-			} `json:"days"`
-		}
-		if json.Unmarshal(b, &doc) != nil || len(doc.Days) == 0 {
-			continue
-		}
-		// 连续放假日合并成一条 Holiday；补班日转成内置格式 "1.31（周日）"
-		type runT struct{ name, start, end string }
-		var runs []runT
-		var workdays []string
-		for _, d := range doc.Days {
-			if d.IsOffDay {
-				if n := len(runs); n > 0 && nextDayStr(runs[n-1].end) == d.Date {
-					runs[n-1].end = d.Date
-				} else {
-					runs = append(runs, runT{d.Name, d.Date, d.Date})
-				}
-			} else {
-				if t, err := time.ParseInLocation("2006-01-02", d.Date, time.Local); err == nil {
-					workdays = append(workdays, fmt.Sprintf("%d.%d", int(t.Month()), t.Day()))
-				}
-			}
-		}
-		var hs []Holiday
-		for _, r := range runs {
-			s, e1 := time.ParseInLocation("2006-01-02", r.start, time.Local)
-			e, e2 := time.ParseInLocation("2006-01-02", r.end, time.Local)
-			if e1 != nil || e2 != nil {
-				continue
-			}
-			hs = append(hs, Holiday{Name: r.name, Start: r.start, End: r.end, Days: int(e.Sub(s).Hours()/24) + 1, Workdays: workdays})
-		}
-		if len(hs) > 0 {
+		if ok {
 			fetched[y] = hs
 		}
 	}
@@ -166,6 +122,67 @@ func refreshHolidays() {
 	b, _ := json.MarshalIndent(extraHolidayData, "", "  ")
 	extraHolidayMu.Unlock()
 	_ = os.WriteFile(extraHolidayFile(), b, 0644)
+}
+
+// fetchHolidayYear 拉取某年 holiday-cn JSON 并解析成内置 Holiday 格式
+func fetchHolidayYear(client *http.Client, year int, urlFmt string) ([]Holiday, bool) {
+	resp, err := client.Get(fmt.Sprintf(urlFmt, year))
+	if err != nil {
+		return nil, false
+	}
+	b, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != 200 {
+		return nil, false
+	}
+	var doc struct {
+		Days []struct {
+			Name     string `json:"name"`
+			Date     string `json:"date"`
+			IsOffDay bool   `json:"isOffDay"`
+		} `json:"days"`
+	}
+	if json.Unmarshal(b, &doc) != nil || len(doc.Days) == 0 {
+		return nil, false
+	}
+	// 连续放假日合并成一条 Holiday；补班日转成内置格式 "1.31（周日）"
+	type runT struct{ name, start, end string }
+	var runs []runT
+	var workdays []string
+	for _, d := range doc.Days {
+		if d.IsOffDay {
+			if n := len(runs); n > 0 && nextDayStr(runs[n-1].end) == d.Date {
+				runs[n-1].end = d.Date
+			} else {
+				runs = append(runs, runT{d.Name, d.Date, d.Date})
+			}
+		} else {
+			if t, err := time.ParseInLocation("2006-01-02", d.Date, time.Local); err == nil {
+				wd := ""
+				switch t.Weekday() {
+				case time.Sunday:
+					wd = "周日"
+				case time.Saturday:
+					wd = "周六"
+				}
+				if wd != "" {
+					workdays = append(workdays, fmt.Sprintf("%d.%d（%s）", int(t.Month()), t.Day(), wd))
+				} else {
+					workdays = append(workdays, fmt.Sprintf("%d.%d", int(t.Month()), t.Day()))
+				}
+			}
+		}
+	}
+	var hs []Holiday
+	for _, r := range runs {
+		s, e1 := time.ParseInLocation("2006-01-02", r.start, time.Local)
+		e, e2 := time.ParseInLocation("2006-01-02", r.end, time.Local)
+		if e1 != nil || e2 != nil {
+			continue
+		}
+		hs = append(hs, Holiday{Name: r.name, Start: r.start, End: r.end, Days: int(e.Sub(s).Hours()/24) + 1, Workdays: workdays})
+	}
+	return hs, len(hs) > 0
 }
 
 func nextDayStr(date string) string {

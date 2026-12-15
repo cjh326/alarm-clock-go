@@ -85,6 +85,7 @@ export namespace main {
 	    title: string;
 	    date: string;
 	    repeatYearly: boolean;
+	    times?: string[];
 	    pinned: boolean;
 	    createdAt: string;
 	
@@ -98,26 +99,9 @@ export namespace main {
 	        this.title = source["title"];
 	        this.date = source["date"];
 	        this.repeatYearly = source["repeatYearly"];
+	        this.times = source["times"];
 	        this.pinned = source["pinned"];
 	        this.createdAt = source["createdAt"];
-	    }
-	}
-	export class HistEntry {
-	    time: string;
-	    kind: string;
-	    title: string;
-	    note?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new HistEntry(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.time = source["time"];
-	        this.kind = source["kind"];
-	        this.title = source["title"];
-	        this.note = source["note"];
 	    }
 	}
 	export class HolidayCalendar {

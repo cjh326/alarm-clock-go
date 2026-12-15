@@ -19,8 +19,11 @@
         </svg>
       </div>
 
-      <h1 class="alert-title">{{ info.title }}</h1>
-      <p v-if="info.note" class="alert-note">{{ info.note }}</p>
+      <h1 class="alert-title" :class="{ 'cd-festive': isCountday }"><span v-if="isCountday" class="cd-emoji">📅</span>{{ titleText }}</h1>
+      <p v-if="info.note" class="alert-note" :class="{ 'cd-marquee': isCountday }">
+        <template v-if="isCountday"><span class="cd-track"><span>{{ marqueeText }}</span><span>{{ marqueeText }}</span></span></template>
+        <template v-else>{{ info.note }}</template>
+      </p>
 
       <div class="alert-clock">{{ clock }}</div>
       <div class="alert-date">{{ date }}</div>
@@ -33,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 
 // 直接走 window.go 桥（wails 绑定生成器只为 App 生成文件，AlertController 手动调）
 const ctl = () => window.go.main.AlertController
@@ -42,6 +45,15 @@ const Quit = () => ctl().Quit()
 const Ready = () => ctl().Ready()
 
 const info = ref({ title: '闹钟提醒', note: '', theme: '', bg: '', accent: '' })
+// 倒数日提醒（scheduler 用 📅 前缀标记）→ 标题/文案套节日特效
+const isCountday = computed(() => (info.value.title || '').startsWith('📅'))
+// emoji 单独渲染（不能参与渐变 clip，否则被填成色块）
+const titleText = computed(() => (info.value.title || '').replace(/^📅\s*/, ''))
+// 跑马灯文本：文案 + 分隔符（渲染两份无缝循环）
+const marqueeText = computed(() => {
+  const n = (info.value.note || '').trim()
+  return n ? n + '　　✦　　' : ''
+})
 const bg = ref('')
 const bgFailed = ref(false)
 const bgLoaded = ref(false)
@@ -204,6 +216,42 @@ function quit() {
   line-height: 1.6;
   font-weight: 400;
   color: var(--ink-2, #8e8e93);
+}
+
+/* ---- 倒数日节日特效：标题柔光呼吸 + 文案白色跑马灯 ---- */
+.alert-title.cd-festive {
+  font-size: 50px;
+  font-weight: 800;
+  animation: cdTitleGlow 2.6s ease-in-out infinite;
+}
+.cd-emoji { margin-right: 8px; }
+@keyframes cdTitleGlow {
+  0%, 100% { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45), 0 0 10px rgba(255, 214, 112, 0.2); }
+  50%      { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45), 0 0 26px rgba(255, 214, 112, 0.7), 0 0 46px rgba(255, 178, 56, 0.32); }
+}
+/* 文案跑马灯：白字左右循环，两侧渐隐 */
+.alert-note.cd-marquee {
+  max-width: 660px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--ink, #1c1c1e);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.alert-page.has-bg .alert-note.cd-marquee {
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+.cd-track {
+  display: inline-block;
+  white-space: nowrap;
+  animation: cdMarquee 13s linear infinite;
+}
+@keyframes cdMarquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
 }
 
 .alert-clock {
